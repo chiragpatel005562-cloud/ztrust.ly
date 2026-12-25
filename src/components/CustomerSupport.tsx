@@ -202,9 +202,12 @@ function nextAssistant(s: ChatSession): ChatSession {
   }
   if(f.screen==='resolution') return addMessage(s,'assistant',"The demo records confirm you're eligible for a simulated refund.",{kind:'decision',outcome:'resolution',decision:f.decision??undefined});
   if(f.screen==='denied') return addMessage(s,'assistant',"We couldn't approve this refund. Here's the reason and how to appeal.",{kind:'decision',outcome:'denied',decision:f.decision??undefined});
-  if(f.questions===1) return addMessage(s,'assistant',"Thank you for sharing the photo. Could you also share the bill or packaging label?"+'\nClarification 1 of 2');
-  if(f.questions===2) return addMessage(s,'assistant',"I still couldn't confirm the issue from that information. Could you share another photo showing both the item and its packaging?"+'\nClarification 2 of 2');
-  return addMessage(s,'assistant',f.selectedIssue==='missing_item'?"I'm sorry an item was missing. Please select the missing item below. A photo isn't required.":f.selectedIssue==='damaged_packaging'?"I'm sorry about the packaging issue. Could you share a photo of the packaging?":"I'm sorry you received the wrong item. Could you share a clear photo of what you received?");
+  // Acknowledgement and question are separate assistant messages, not one popup.
+  if(f.questions===1) return addMessage(addMessage(s,'assistant',"Thank you for sharing the photo."),'assistant',"Could you also share the bill or packaging label?\nClarification 1 of 2");
+  if(f.questions===2) return addMessage(addMessage(s,'assistant',"I still couldn't confirm the issue from that information."),'assistant',"Could you share another photo showing both the item and its packaging?\nClarification 2 of 2");
+  const acknowledgement=f.selectedIssue==='missing_item'?"I'm sorry an item was missing.":f.selectedIssue==='damaged_packaging'?"I'm sorry about the packaging issue.":"I'm sorry you received the wrong item.";
+  const question=f.selectedIssue==='missing_item'?"Please select the missing item below. A photo isn't required.":f.selectedIssue==='damaged_packaging'?"Could you share a photo of the packaging?":"Could you share a clear photo of what you received?";
+  return addMessage(addMessage(s,'assistant',acknowledgement),'assistant',question);
 }
 // All transitions are local and rule-driven. Text is retained but never treated as verified evidence.
 export function chatTransition(s: ChatSession, action: ChatAction, input = ''): ChatSession {
@@ -271,41 +274,55 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = ''): 
 function confirmChat(s: ChatSession): ChatSession {
   return addMessage({...s,flow:withEvent({...s.flow,confirmed:true},'customer_confirmed','Customer confirmed resolution')},'assistant','Thank you for confirming. Your simulated case is now marked resolved.');
 }
-export type ChatPresentation = {session:ChatSession; shown:number; ready:boolean};
+export type ChatPresentation = {session:ChatSession; shown:number; ready:boolean; streamedWords:number};
 export function makeChatPresentation(session:ChatSession):ChatPresentation {
-  return {session,shown:session.messages.length,ready:true};
+  return {session,shown:session.messages.length,ready:true,streamedWords:0};
+}
+const messageWords=(message:ChatMessage)=>message.text.match(/\S+\s*/g)??[];
+export function partialChatText(view:ChatPresentation):string {
+  const next=view.session.messages[view.shown];
+  return next && view.streamedWords>0 ? messageWords(next).slice(0,view.streamedWords).join(''):'';
 }
 function restorePresentation():ChatPresentation {
   const session=loadChat();
   try {
     const saved=JSON.parse(sessionStorage.getItem(CUSTOMER_DEMO_KEY)??'null')?.presentation;
-    if(saved && Number.isInteger(saved.shown) && saved.shown>=0 && saved.shown<=session.messages.length && typeof saved.ready==='boolean')
-      return {session,shown:saved.shown,ready:saved.ready && saved.shown===session.messages.length};
+    if(saved && Number.isInteger(saved.shown) && saved.shown>=0 && saved.shown<=session.messages.length && typeof saved.ready==='boolean') {
+      const next=session.messages[saved.shown];
+      const streamedWords=next && Number.isInteger(saved.streamedWords)?Math.max(0,Math.min(saved.streamedWords,messageWords(next).length-1)):0;
+      return {session,shown:saved.shown,ready:saved.ready && saved.shown===session.messages.length,streamedWords};
+    }
   } catch { /* old or unavailable storage */ }
   return makeChatPresentation(session);
 }
 export function beginChatPresentation(view:ChatPresentation,action:ChatAction,input=''):ChatPresentation {
-  // Prevent sending another answer before the recorded assistant question is visible.
-  // Human bypass remains available even during the visual reveal.
+  // Human bypass remains reachable while visual messages are being revealed.
   if(!view.ready && action!=='human') return view;
   const next=chatTransition(view.session,action,input);
   if(next===view.session) return view;
   let shown=view.session.messages.length;
-  // Input appears immediately; only subsequent assistant output is delayed.
   while(shown<next.messages.length && next.messages[shown].role==='customer') shown++;
-  return {session:next,shown,ready:false};
+  return {session:next,shown,ready:false,streamedWords:0};
 }
+const immediateReview=(m:ChatMessage)=>m.decision?.action==='urgent_human'||m.decision?.reasonCode==='HUMAN_REQUEST';
 export function advanceChatPresentation(view:ChatPresentation):ChatPresentation {
   if(view.ready) return view;
-  if(view.shown<view.session.messages.length) return {...view,shown:view.shown+1};
-  return {...view,ready:true};
+  const next=view.session.messages[view.shown];
+  if(!next) return {...view,ready:true,streamedWords:0};
+  if(next.role==='customer'||immediateReview(next)) return {...view,shown:view.shown+1,streamedWords:0};
+  // Finish one whole message before allowing the next message to start.
+  const words=messageWords(next);
+  const count=view.streamedWords+1;
+  if(count>=words.length) return {...view,shown:view.shown+1,streamedWords:0};
+  return {...view,streamedWords:count};
 }
 export function chatRevealDelay(view:ChatPresentation):number {
   if(view.ready) return 0;
   const next=view.session.messages[view.shown];
-  // Simulated styling only, never hold the actual engine or queue.
-  if(next?.decision?.action==='urgent_human' || next?.decision?.reasonCode==='HUMAN_REQUEST') return 200;
-  return next ? (next.role==='assistant'?900:150) : 450;
+  if(!next) return 500;
+  if(immediateReview(next)) return 180;
+  if(next.role==='customer') return 100;
+  return view.streamedWords>0?105:650;
 }
 function OrderChatCard({flow}:{flow:CustomerFlow}) {
   const order=CUSTOMER_ORDERS[flow.caseId];
@@ -321,6 +338,9 @@ function ChatTyping() {
   return <div className="chat-row chat-assistant" role="status" aria-label="Support assistant is preparing a demo reply"><div className="chat-bubble chat-typing"><span/><span/><span/></div></div>;
 }
 
+function ChatStreaming({text}:{text:string}) {
+  return <div className="chat-row chat-assistant" aria-hidden="true"><div className="chat-bubble chat-streaming"><div className="chat-author">Support assistant <span>· Demo</span></div><div className="chat-text">{text}<span className="chat-stream-cursor"/></div></div></div>;
+}
 function Bill({order}:{order:DemoOrder}) {
   return <div className="chat-bill"><div className="chat-bill-head"><strong>ORDER RECEIPT</strong><span>SAMPLE</span></div><p>#{order.order} · {order.placed} IST</p><div className="chat-bill-line"><span>{order.item} × {order.qty}</span><b>₹{order.amount}</b></div><div className="chat-bill-line chat-bill-total"><strong>Total</strong><strong>₹{order.amount}</strong></div><small>Illustrative receipt · Not a verified bill</small></div>;
 }
@@ -343,7 +363,7 @@ function ChatBubble({message,flow}:{message:ChatMessage;flow:CustomerFlow}) {
 }
 export function CustomerSupport() {
   const [view,setView]=useState<ChatPresentation>(restorePresentation);
-  const {session,shown,ready}=view;
+  const {session,shown,ready,streamedWords}=view;
   const [draft,setDraft]=useState('');
   const [attachmentOpen,setAttachmentOpen]=useState(true);
   const scroll=useRef<HTMLDivElement>(null);
@@ -355,8 +375,8 @@ export function CustomerSupport() {
     const timer=window.setTimeout(()=>setView(current=>current===view?advanceChatPresentation(current):current),chatRevealDelay(view));
     return ()=>window.clearTimeout(timer);
   },[view,ready]);
-  useEffect(()=>{try{sessionStorage.setItem(CUSTOMER_DEMO_KEY,JSON.stringify({...session,presentation:{shown,ready}}));}catch{/* optional demo persistence */}},[session,shown,ready]);
-  useEffect(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[shown,ready,attachmentOpen]);
+  useEffect(()=>{try{sessionStorage.setItem(CUSTOMER_DEMO_KEY,JSON.stringify({...session,presentation:{shown,ready,streamedWords}}));}catch{/* optional demo persistence */}},[session,shown,ready,streamedWords]);
+  useEffect(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[shown,ready,attachmentOpen,streamedWords]);
   const reset=()=>{setDraft('');setAttachmentOpen(true);setNewSession(newChat());};
   if(flow.screen==='orders') return <CustomerShell title="Your orders" subtitle="Select an order to get support.">
     <div className="polish-order-list">{Object.values(CUSTOMER_ORDERS).map(o=><OrderCard key={o.id} order={o} onHelp={()=>setNewSession(newChat(o.id,false))}/>)}</div>
@@ -375,14 +395,14 @@ export function CustomerSupport() {
   const send=()=>{if(!draft.trim()||terminal||!ready)return;dispatch('text',draft);setDraft('');};
   return <main className="customer-page chat-page">
     <header className="chat-header">
-      <button type="button" className="chat-icon-button" aria-label="Back to orders" onClick={()=>{if(window.confirm('Start a new demo case? This clears the current local conversation.'))reset();}}>←</button>
+      <button type="button" className="chat-icon-button" aria-label="Back to orders" onClick={reset}>←</button>
       <div><h1>Support chat</h1><p>Case {customerCaseRef(flow)}</p></div>
       <button type="button" className="chat-human-link" disabled={flow.screen==='review'} onClick={()=>dispatch('human')}>{flow.screen==='review'?'Review queued':'Talk to a person'}</button>
     </header>
     <div className="chat-thread" ref={scroll} role="log" aria-label="Support conversation" aria-live="polite">
       <div className="chat-date">Today · Simulated IST</div>
       {session.messages.slice(0,shown).map((m,i)=><ChatBubble key={i} message={m} flow={flow}/>)}
-      {!ready && session.messages[shown]?.role==='assistant'&&<ChatTyping/>}
+      {!ready && session.messages[shown]?.role==='assistant'&&(streamedWords>0?<ChatStreaming text={partialChatText(view)}/>:<ChatTyping/>)}
       {pending&&attachmentOpen&&<div className="chat-attachment">
         <div className="chat-attachment-heading"><strong>{pending==='missing'?'Missing item selected':pending==='bill'?'Sample bill selected':pending==='second_photo'?'Available sample photo':'Sample photo selected'}</strong><span>✓ Selected</span></div>
         {pending==='bill'?<Bill order={order}/>:pending==='missing'?<div className="chat-item"><img src={ORDER_PHOTOS[order.id]} alt=""/><div><strong>{order.item}</strong><p>1 missing · Qty ordered {order.qty}</p></div></div>:<img className="chat-preview" src={receivedPhoto(flow)} alt="Preselected sample food photo"/>}
