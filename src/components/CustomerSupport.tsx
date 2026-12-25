@@ -97,13 +97,6 @@ type CustomerShellProps = { children: React.ReactNode; title: string; subtitle: 
 function CustomerShell({ children, title, subtitle, onReview }: CustomerShellProps) {
   return (
     <main className="customer-page">
-      <div className="customer-progress" aria-label="Customer support progress">
-        <span className="progress-dot progress-dot-active" />
-        <span className="progress-line" />
-        <span className="progress-dot" />
-        <span className="progress-line" />
-        <span className="progress-dot" />
-      </div>
       <div className="customer-heading">
         <p className="eyebrow">Customer support</p>
         <h1>{title}</h1>

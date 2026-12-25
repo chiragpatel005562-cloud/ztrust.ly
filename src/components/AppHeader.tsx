@@ -1,14 +1,13 @@
 import type { ReactNode } from 'react';
 
-type AppSection = 'customer' | 'reviewer' | 'evaluation';
+type AppSection = 'reviewer' | 'evaluation';
 
 type AppHeaderProps = {
   activeSection: AppSection;
-  onNavigate: (section: AppSection) => void;
+  onNavigate: (section: AppSection | 'customer') => void;
 };
 
 const sections: { id: AppSection; label: string }[] = [
-  { id: 'customer', label: 'Customer Support' },
   { id: 'reviewer', label: 'Reviewer Console' },
   { id: 'evaluation', label: 'Evaluation' },
 ];
@@ -18,8 +17,8 @@ export function AppHeader({ activeSection, onNavigate }: AppHeaderProps): ReactN
     <header className="app-header">
       <div className="header-inner">
         <button className="brand-lockup" type="button" onClick={() => onNavigate('customer')} aria-label="Open customer support">
-          <span className="logo-placeholder">logo</span>
-          <span className="brand-title">Resolution &amp; Trust</span>
+          <span className="brand-word brand-word-desktop">Zomato</span>
+          <span className="brand-caption">Resolution &amp; Trust · independent case study</span>
         </button>
         <nav className="primary-nav" aria-label="Primary navigation">
           {sections.map((section) => (
