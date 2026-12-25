@@ -364,3 +364,9 @@ textarea::placeholder { color: var(--color-secondary-500); }
 @keyframes chat-arrive {from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 .chat-composer input:disabled {opacity:.8;}
 @media(prefers-reduced-motion:reduce){.chat-typing span,.chat-row .chat-bubble,.chat-attachment {animation:none;}}
+
+/* V6: full acknowledgement, then a separately streamed question, then evidence controls. */
+.chat-streaming {min-height:48px;animation:none!important;}
+.chat-stream-cursor {display:inline-block;width:2px;height:.9em;margin-left:3px;background:#b51d3b;vertical-align:-.08em;animation:chat-cursor .8s steps(2,end) infinite;}
+@keyframes chat-cursor{0%,100%{opacity:1}50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.chat-stream-cursor{animation:none;}}
