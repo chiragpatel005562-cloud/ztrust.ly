@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { decide, DEMO_CONFIG } from '../engine/decide';
 import type { CaseState, Decision } from '../engine/decide';
+import { assessDemoEvidence, demoRefundAmount } from '../engine/demoEvidence';
 
 // Only the two synthetic reference photographs from the approved concept.
 export const DEMO_ORDER_PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYFBAcGBgYIBwcICxILCwoKCxYPEA0SGhYbGhkWGRgcICgiHB4mHhgZIzAkJiorLS4tGyIyNTEsNSgsLSz/2wBDAQcICAsJCxULCxUsHRkdLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCz/wAARCABlAQADASIAAhEBAxEB/8QAHAAAAQUBAQEAAAAAAAAAAAAABQACAwQGBwEI/8QAQhAAAQMDAgMGAwUEBwkBAAAAAQIDBAAFERIhBjFBEyJRYXGBFDKRByNCUqEVscHRJDNDRGKC8BZTVGNyc5KiwuH/xAAaAQADAQEBAQAAAAAAAAAAAAABAgMEBQAG/8QAKREAAgICAgICAQMFAQAAAAAAAQIAEQMhEjEEQRMiUTJhkRRCcYHR8P/aAAwDAQACEQMRAD8A4siKcb1MiN5VOM+FSo2HKstzTUiaj4O4qyGBTk8qlbGVAYyTsB40sYCM0aRURU608lxtam1pOUrSdJHoa39h+zC43NpMm4ufs+Md9JGXCPTpW7tPAtht6R8PaxMdH9rI7376cIYhYTIfZtxffZ9/ZtUmR8XHWhRLik95vA5kjn4V1ZaZgPdcaI8xiqjcJyMfu0x4o5YQkD91W0FxacfGNkiqqKkybjkLmciGj71ITK6so9jVfs31BWJDSgeeDSUw4tA+/wCzUPyqo7gk4VIHOOPY172rg/uyvaoUw3Se7Nc39DUqYL//ABqvdIr256e/ELH93d+leiUPxNOj2pJjSeQlg/5aRZmDlJR7poz09+LbB3Cx7U9EpgndZHtUOieP7Ro/WnYnD/cKr1wScSWMn70AV6H2Sf61NVf6afmYYPvSDck84bJ9xQhlz7tROHEn3rzsx+dP1qqUuI+aAk+lUbhPYt4CpEMp1cscqR8i41LMaEZVLGhC/ZKzspJ96aphZ6p+tDYFxiTIiHhCcAPPBO1SPzrfHSFOsugE4G5pRlQrzvUPBgeNblvsV5I29c1BItzjycakgetP+HiOL7RsuBCk8tR2qVMFlxPdW5/5mmB5RTqUmLa1Eypa0jHNSjyrK8V/aBarEw4zbVJnzyMYScpQfFR/hWQ+0u1cQtcSSXHG5rlsIBZLRUpsJxyIHXPjWHZVkEADA8KBNaEcLezPZM2TPmOy5binX3lalqPU/wAq8SUmpQE9RTghGNhSXHqeJCfGn4HTFeBseVLs6ME8KQeYqItjJqbQfOolBQGKM9KDbQIqbsQBUSVqBp4dPWpxoi2EgnO1db+zbgtmNERebk0DJcGplCh/VJPI4/Mf0FYTg20Jv3E8WKtOphB7Z7/oTvj3OB7135DIStKUgYT3letVxrezJu1aEctgIR2r5AQOSegoROvrjWUR0hKfGvLrclqeUlRw2nlQhbiX2A4g6knkaL5ANRUS9mVpk991eVuqPvVQPOJOzqvrVec72WSo4oO7f0tkAYA6k1jfNx2ZpXHc0aZjyCcOqHvXpuL+Mdsoe9CmpXata8bHrTFPjPOiuaxYhOOu4bTdZKOT6vrTxepqlDEhW3nQFMkKGxqyyvQ2VE03ywfHNK3xPJSkAhJV41KjiiVjPdIrC3C7BllaQcKNNXOeiLYRnLamwr3qL+UVYAR1wAizOgji14c0JNI8Wukj7pNYqPML6sN5NTLk9irS4Ck+dMPKvVwHxwPU2zfFn5mRUyeLmtQyyN6wJnjGcimouaVKwk5xVP6mu4nwCb6RxO6hQUlsFB6VC5xUXkaHI6FJ8DvWdEtLkLJWNvOhf7VZIyHMb6fei2cVswDDNwjilpICVRk4PQUyRxDEfAS5EC0+BrFuSScd7aqgu6fiNGonpkcqk3kLVGOuE9idDi3yAhjDze4HMVLG4gtrjQ1oW0c9CawzTpdAO4FOecwnY0yZD2OoGxidGbeZlNlUOfk/kWciszeuGrPdnVN3GCIcpXyymAEnPn0PvWaZlOtL1NuKSfI1prTf0SkiFcQFBWyV1pXIG0ZAoV2JzHifhWfwvJSJIDsV0/dSUDur8j4HyoIkpUOdd8+Gj3KLJsFyQHo7qe7nnjoQfEdDXDr5YnrBe5VteXqUwrCVctaTulXuKJUdiFWPRkKWsjNe6MDmarAqGwVSDzoODuKWo1yfJHI0wqUemaQdyN014p1IG2RXp6UQEY54NLY7ZphWBupJFT26C7drpGgRc9tJcS0nyyefsMn2pQIbnVvsqsRh2Z67OpwuYruf9tJwPqrJ9hW8L6mIa3D8zlOt9ubg2+NCZGGkJS2gf4QMCorw4gOJaSBhIrUBQmbszL8RvA2slWx1pBPvQZm9R4lqILnfSogp686n4zcWmwyOzO+BiuZIupZQqLOOlTqQcnnmuN5HIZeY/FToYivDiZsO3TcZfeewkbkJ3oFc4KIqHZKpySpR2Qa9Mos2ltmAhSpLx3UgZwKARXx8WlEkFxQJSsLNRVWY3cdmC6AhaFxGWIJaUCpteyVDpRa2S2ZbJLrq0kclHrQa02xT6Sl55DUdtR7PUMkijalWGzMdmVOSVr3JI2+lZ8mQBiuM7mpMZ4hmnq5EZjUovFzHQbZqRq5uPpJbiuFsdcYFK2uNz23X0NtxojHzOLQAfQVTNzTcbhoiyiYyNigjdR8qlbnZM8So6EINxIVw1JVBfUo81pOyfep3o4lR0R1qU2/GThGvYLHgaGiTJiFS5MhbDSRshKd/KnQLpGlS1MpkqRIOQlxW4J8CKT79z3JTqV5gu5QyGWgywThS0Kzp8zWpiRxJifCOvalaQppxfU1j7pdJDKZEZQDTwGFBJ7q/MUa4OeXd7Q81qIdYT2iM8x5UXDEWBCCB3HXVqLBgPSZC3C6E4DbYOAaAxLwhDetEtKCRuCM1qlXFmRF+JCwl5Oy21DIdH86zd54fgXJhcm2AwZg3KCD2a/5GjjZHoOYGDIbAlUcUSpDzjBKG04wlShgq9KnZUgNpcaJW6N1oUefpVO02BU5CVXNfZNsjKkgd5Xhv0FXJ1kEGU29EadbjlOSlTneV5gHkKu5SqUyS8ifvHyru8hrCo7qQrlnpUlj0TJykOOHvJyMeNF7ezAeYQEy1syCOTqcg1afeEFKEFUMreBCFpGN6x8uQ3NNAHRjW3ezBSFbjao35uggHrVdxMyOy9MajJU6BhYIyMfmFZ43JQfAeJIO5I6V0cWe9CZnxgbM1LclJA3qRp/U+MbY3zQRmWhQwlWaIRSSQfGtYbcgVnR2XCY0KaD3kEJUax32wwi3Ltt0SjKXkKjrPmO8n9CfpRyySi7aX4xJKkjWKvcXQk377NJKgkKejJEhHqg7/APqVV0VPJZiIozh6QlW5BFelKRyJr0t/l3HlTSlQG2aWPPMEfKqvMK6jNOAUOoNJRyMEDPlXp6UVKxtkGuifZHYRKucm8ODuxh2DJP51DvH2Tt/mrm4wD8mT0A619D8JWT/Z7hSLDIAeSjU6R1dVur6cvajjFmK51Dzb+FOOH5UDAoFJe7d1SyeuaLyQpm3lON1DegD2yDvtVX6klmW4omntXI5SC202HCepO9c5g2Q3mQu4SPkIIQlX4j4+grVTJKneI56lqyypPZpB6kDegPbu3iQmFCC2HEq7NCU7DzPsK+ffI3yNU6gxqUW5btVikRCttM3KcbJSMlPvVpjhS0RnO3nPSH3zvnIH6CpJs6NYo4gQ2y5IwMq5qUeWo0Nnv3KKhJZUt10/MEo1EGs/JzdSwVQNy49Oiw5JZtVqU87jHaPZKU+52qrbGJd0eXKlNN5aUezQNkkjmo+QonFduUK1omTezfJH3rGOST09cUyY4mLwi9JgJVpecSjCeaUE8qXl/b7ho3d6k0N1lcNcaUUOJfWpQPJJPSgzsV6I8ZLALbzP4AO6r0NVf2nEkWV2ANZeQoKSpXMeIp7N1U52bchLaU9V5ICR55opjYWZmzZUBoyo/wAROXmOELWlDrSsacbmo4NvfjTg47/VoyQ5nZRqO4PaJBcCGWiQdC28En1ow2YkqC4iWypRSwVtvNnB1Acq0n6rSjRmRMtPZlVl03Cep9xHaNj5xjknpk1prEGrHIfdjlZQ4zggnV3ueBWZsd7b/ZfYIKEFWCNXLOetXXb7PBRHZbZa36ct+uazOG5FRN2NjVsbj4cv4BxXxEQTXc50pyvu+go4zfmnkpS267a3lfKkp7p9U+FU0XQFpLL8RK5ZHdeYOFVXZu7cCWli8xGHG3dwpaQVZ8+tRrkLAmjlviZpjcbixIRHcbYWXkZQ7+BZ/wBdDXObzMmy58hFwfdafC9CkI/CP5V0Vl63T4nYxJIY3CkD50pPlncUPvTLKQG7zAZcSrCW5KdtXhpVzB8jRxZQhsiJlxlxSmjM5brY9DtypyZysspLgQ8eYHTyrQPS7NdrJFkymexSVfONwFeNU0cOMTm1OJkvSI/4gFYUlPgfEedVJs+BDjxoLASY8dRDieY35U7lXNr3AlotNNLCacAQYEtp5vGChasVnuJeGriZC34MckODvoQQfpRCPFh/AonW0KZT8jiUqJCD0UBVWDxV2k1yBc1LadSdCXUHGD0NJhLISUFyj0wpjANoDretl9K0OIOCFjBFaOBLT8Qlkgkk4zUF/dddhKeUErlRSAVpGzqDyNUrCt5ycoujGhPLHU1vVy9VI8Qt3OhWGUlm4BJPdWNJrU2FSXGpcFwZQCQU+KTsf0NYCNlL6VgkYNba1OojX1tecNyED611cLTBlE4tPtjtqusuAtR1xXVNb+R2/TFMBUlOCkGtn9qltTF4tEtIAROZC8+K091X6aT71h/vEnIJqpG4oOo4rQrmnFR6UbnVT0uHBC/3UxehQOFChUaE/s6sBvHGMcvDXHhj4lwHkcHuD3Vj6Gu96MuttZzjvKrDfZTZxA4aVcHNnJ6+1z/y05Cfr3j7ituyr7p58nc7CqoKEg5sytcZfaPFA5J2oDdHxHhuuq2CEk1fUoaiSdz1rOcTSkuNJiBYQXTlSsZwkczio534oTK4lsgTn16fcblRlaVYKS4lWDgqNEbFBeZuKJLoLa3EKCUEY0+vnVZm5IF4dbTIMj4c4bSrdSSRzqpcZMiPdGJDTykkHdRVsjyI65r5/Z/3OoNQxZZ5RxMq2OtYddXrdWU74A5Z6jwplzauVz4sfgRx2LTKtS1H5QnofPPhUMK8tTbpHdKkh5penunYZGPpR11Om8vpddW2ic2FBxGx2GCAf9c6RqX1CL/Mz3EF0bjSIduQ4VBxwa18ifE1OuJNaQ4zHKX4L+5BO6D4+dDr81Z4LK4zKnHXkDSVrVlQ8snlTrBc33CxBb75WSnfmkDfJ9qJT6hgInLfEmZx4lm6KQShxSSUnTsa0HC0CPcJSpjqMsRDgIc3Cl+ngOfqadItSXf2jKOn7lRCEjYHA3JoZAVIgQnGVnDrigpLI35+NWY8l+ujMhNNTbkz1ibW4/IbkqSwsqBy2BsTyHj61CqFOWhb9tKj2SQChJGPoedF0265XTH9GXFSU4JUvu58cc9qruW2dZrmzGauKX9Yy4kpwCB414Oa7ipiJYswmeszLkaesLZQG1j7xOQr2x0PlRG6rt8SMlMVRQ+XASSv5R5g9KPSOGri8FSIKYxcc3AW5gp9BjBrOXCxnS4bky81Nb3WhXJaRyUPL0qwypkNwDG+M2epFBusmM8G1yXUNvHHaBvJx5Gr9ytYXC+MiqXPCT94Vn5fOqFvmR4rLDKFLdGStSQeXgM15e724InwrSSw08Qp1KE4Csct+te4fcBZZTyBYjUsWxh9C/uS404PmQo7Y9DWliXtbscwpzRUAchJ7wyORwaw8G6yEOpbUslkqw26rmmtWzIYuqExp6U9q3uh1s4PqD/Cs3kY+Jt/5E24KcUh/mEIl7jxXQWIq42DpWEju59Kgcs0CXPe+GZSG5I16NeEauvoOtDbvYZTTyZ8d1T7CsBwJVpUk8s+njUbSZcN9vt3sJcOEkbkeWazjrljbuFkJPF1m0tEIxZRivtJaTKaIwg5RkeFZ68WNi1xJEhxxRkP8041KPoKJWKbMl3JDC0goaUTrBqG8Wxyb21zgOKLrTpQ804rYpzjUPDFJiJ5kEwuoVaEG8P3FMzh2ZGlagE5SCrmNqXC8hUh0qWrOlAGfE5qhfIEu2shCnGk/FrwS2r67UV4fYaZddQjoE7+1dHEBf8AmZ26mojrSlaVEZGa0zjo+FiyUDAbVjasqlYFHbW4ZVoks43SNSfaujiPqZMg9yb7T4CbjwnGuCE6lRHUqJH5FjSf101ylMYBJOpSfWu6wYab9wfJgK3LrSmR6kd39cVxNTSwcKBSrqM8j1rU35kF/EpllQ5Kz603s/FFXA24RnUlY8KjW2pIJ0kehoXHqd5Ygoh25phlOhtKQ2hI6JAwBUs1xMeMlkfNjepCvtJSGxyQKF3FazKVqIwDgVcmhM4FmU5khuNGcecOEpGo1z2dc1SX5siThHZoCE9AAd/5ZrU8VSFR7Gt4EFKVo1emresdeI0YzExn1hEd/vLycasHlnpmuL5rktx9TpeMoAuVovCoYeVKbuKQlzBUvQdXqP5mrctvh+K2TKSH1I31LUFb+nKvZs6M0sgEPuBP3bKT3R4beFZydAQ/Z2ZtwfUHpDhUhlJ0ggVgW2ayf+zUTxFSeWLU42l+KrsF80ak6SD0xWwYmMTuFmZUpsHRgk/kOcKB8q50meiXJat7kbv57NBG4Ara8EtINuudrfypIUSkKOTgjcfUUcyUNmBGvoQfdOGoRQJkdtEmPnUtJJ1o8/8AEKl4WfZkXmXJSAEMNBtH1yfbahbMsQ4zsZb7kRRJSVA7c8Z35VEC9YoEtyMlTqHm8JUlOcHcdPWhZYcbisKNyy9dApBZajKUw6SonO6znnjwzXsqS3ZIRmrSVSHiABkZJ6JHgBVSM05c+HGOyCm5kYYAxvkcx70jaF3Lh4S8qXNaUSA4eg5px0r2NFJ4k9dyTJxPIe4Pc4smzJgZU58Gz+JWolR8s9KNxLQq4QhIhPlTynW8KKvwE4J/WsiykGa4mTFKVJHNR29qO8OXP4G4CElWgqBW2Ac+o/jWjPjCryQdRfHyc24PDN/ku8PTURoa33nex7UgKzpGSNwfGrEe/W29tNwLoktSQNSN9KgSOaT/AArO8czZjtwCkOqbbkJBWsDAJG2nP8KrRrUu82KO833n4q+xWonmOhqa4kOMPdXKMzB+Pcu3Xg92CvtGntUXPddbThQ8lDx/fVizwkzJKbVPdC0rGtp9A5j3HMdRV4wZrdkaXcbgsMZAISoFSegyetWkW56IiLIhSvio3bJDgUMKbBPzbc//ANqbZGYUe5VV4n9oKd4QUJcjEYp+GylawMBXgR7b1n/gZU6eXISfhkDCEhR0g461vL1eoztxm2pyQY6Hm0pU4DuNuX0oLEtUOO2+kTlyycBsc9A8gOtOuVgCSd/vE4AHUvWu0X9LCULUxLSod4tub+4OKqTuF73JurCVAx4TSwrK0nbxJI50JhcRXKPMd+HkLUwhRGhwZKffmK21hvt6uEcqEdCCORWogK8+W1RZWxEtQv8A96l/k+QcTK1wuEWyvJi24andGkHmVq/NUMAzLY2hL6mymYNISCc+pos7xci2vKYfhoMhOylawoA+v8Kkfdg35pD0iN2b7Su5Ib2KTzx5jyNZrUdjv3CAZz6+R35F0fD7hLrKiEeAA5YFaLh2P2NvS4tWpxzvGhnFlsl/t8zE/dx3UJAcTuCrGCD4e9GbSjRBaG+AnGTXXwkEC5h4FSYWAGmjnDi0pfU2fxjHtWeQolRGeVELU+puc2f8Va8Z3Ecamy4YlqjzJEQ7HOR61zfjO2fBcV3BDaAG3HO3Rg47q+9+/NdA7RETiNtwbB0DNAvtSgHt4E9sbEKYUcf5k/8A1W4dV+Jl9zngLiM4z6EU3tirI0/Q1OnUNiNXvTHlJ37lLGnej3Zpx+IUOlt6n15NKlVT1Ir3MfxyS3YlIHyrVpV57GsFNmOTuHmO2CStKfnxvtt/ClSri+R+udLF+mZeHJfYWxKQ8QpxwtlPTFawNC9TmIcg4Q2jYpG+OdKlU/IAU2P3hxG9GFCUQgpthpCENJyABz9TQHh28yTfJjiiCpSwrwwOWKVKsq/bE5aaOnAEkvTInXN+Go6EE68pG/pVWJHctZ7JiS4WyflUcj6UqVTVyFCjqW4KTZEIKmPQZfapIXnAUnGAaKPt/tBlwglh4g/eI6+o60qVZ3+tOO47gUROauTng+pOQQTjcZ5VJaYapEkzC+tDjasgjnn1pUq7+T649TjrtppIAVd9MaSoKS8oJORnHnRm5wGeGrWiFC1FK3NS1KO6j/oUqVc8mjxHU3AXTHuDkIdvUDs3nihnXjQkc/WjFkji2voitLUppYI0qOcUqVSc6IjAbll/hmFxAl8O5ZeQtQS6jn6HxFCrHHFphPOowtbThRywFdKVKp4XYqQTDkUAyS12yNOuMm7Oo76yB2Q+TI/ER1NFDMfdswRHX8O48UkuAZIyd8cum1KlVXNkXFAoGpUurLUC5xEJbS41LyhxChsSOR9d60VmiMMIejpbHZODdOfalSrPl0RUsgtTB0iYYk5cNSEvMhzsyF9RUVzZEOAUsHSntQUj8oPSlSo4CQ1CLkAqOa7rYOc0Rto7SW0nlvmlSrv4/U5zTXTo6TcIRzvqxS+0FlCuEnypOS0tpafXVj9xNKlXQX3MfsTkLgIBKVEeXOom5C1K0nBpUqFRp//Z';
 export const DEMO_RECEIVED_PHOTO = 'data:image/jpeg;base64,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';
-export const CUSTOMER_DEMO_KEY = 'ztrust.customer.demo.v4';
+export const CUSTOMER_DEMO_KEY = 'ztrust.customer.demo.v7';
 
 type IssueId = Exclude<CaseState['issue'], 'unknown'>;
 type CaseId = 'ZP-1001' | 'ZP-1002' | 'ZP-1003' | 'ZP-1004' | 'ZP-1006' | 'ZP-1007';
@@ -28,15 +29,15 @@ const issueOptions: { id: IssueId; label: string }[] = [
 const caseForIssue: Record<IssueId, CaseId> = {
   food_safety:'ZP-1001', wrong_item:'ZP-1002', missing_item:'ZP-1003', damaged_packaging:'ZP-1004',
 };
-const issueLabel = (id: IssueId) => issueOptions.find(i => i.id === id)?.label ?? 'Issue';
+export const issueLabel = (id: IssueId) => issueOptions.find(i => i.id === id)?.label ?? 'Issue';
 type DemoEvent = { id: string; label: string; time?: string; type: string };
 export type CustomerFlow = {
-  caseId: CaseId; selectedIssue: IssueId; screen: Screen; evidenceAdded: boolean; missingSelected: boolean;
+  caseId: CaseId; selectedIssue: IssueId; screen: Screen; evidenceAdded: boolean; missingSelected: boolean; billShared: boolean; reviewEvidenceRequested: boolean;
   questions: number; failures: number; confirmed: boolean; notified: boolean;
   decision: Decision | null; events: DemoEvent[];
 };
 export function newCustomerFlow(caseId: CaseId = 'ZP-1002'): CustomerFlow {
-  return { caseId, selectedIssue:CUSTOMER_ORDERS[caseId].issue, screen:'issue', evidenceAdded:false, missingSelected:false,
+  return { caseId, selectedIssue:CUSTOMER_ORDERS[caseId].issue, screen:'issue', evidenceAdded:false, missingSelected:false,billShared:false,reviewEvidenceRequested:false,
     questions:0, failures:0, confirmed:false, notified:false, decision:null, events:[] };
 }
 function withEvent(flow: CustomerFlow, type: string, label: string, time?: string): CustomerFlow {
@@ -44,22 +45,19 @@ function withEvent(flow: CustomerFlow, type: string, label: string, time?: strin
   time = time ?? nextDemoTime(flow);
   return { ...flow, events:[...flow.events, {id,type,label,time}] };
 }
+export function customerEvidence(flow:CustomerFlow) {
+  const order=CUSTOMER_ORDERS[flow.caseId];
+  return assessDemoEvidence(order.order,flow.selectedIssue,{photoShared:flow.evidenceAdded&&flow.selectedIssue!=='missing_item',
+    missingItemSelected:flow.evidenceAdded&&flow.missingSelected&&flow.selectedIssue==='missing_item',billShared:flow.billShared});
+}
 export function buildCustomerCase(flow: CustomerFlow, patch: Partial<CaseState> = {}): CaseState {
   const order = CUSTOMER_ORDERS[flow.caseId];
-  const eligible = flow.caseId === 'ZP-1006' && flow.selectedIssue === 'wrong_item' && flow.evidenceAdded;
-  const duplicate = flow.caseId === 'ZP-1007' && flow.selectedIssue === 'wrong_item';
-  return {
-    issue:flow.selectedIssue, safety:flow.selectedIssue === 'food_safety', humanRequested:false,
-    reopened:false, appealed:false, clarificationsAsked:flow.questions,
-    unsuccessfulClarifications:flow.failures, orderValuePaise:order.amount*100,
-    disputed:false, aiStatus:flow.evidenceAdded ? 'valid' : 'not_needed',
-    aiConfidence:flow.evidenceAdded ? (eligible ? 0.9 : 0.8) : null,
-    photoSignal:flow.evidenceAdded ? (eligible ? 'supports' : 'unclear') : 'not_provided',
-    policyStatus:duplicate ? 'ineligible' : eligible ? 'eligible' : 'unclear',
-    orderVerified:true, requiredEvidenceVerified:eligible,
-    verifiedRecord:duplicate ? 'duplicate_refund' : 'none',
-    ...patch,
-  };
+  const evidence=customerEvidence(flow);
+  return {issue:flow.selectedIssue,safety:flow.selectedIssue==='food_safety',humanRequested:false,
+    reopened:false,appealed:false,clarificationsAsked:flow.questions,unsuccessfulClarifications:flow.failures,
+    orderValuePaise:order.amount*100,disputed:false,aiStatus:evidence.aiStatus,aiConfidence:evidence.aiConfidence,
+    photoSignal:evidence.photoSignal,policyStatus:evidence.policyStatus,orderVerified:true,
+    requiredEvidenceVerified:evidence.requiredEvidenceVerified,verifiedRecord:evidence.verifiedRecord,...patch};
 }
 export function routeCustomer(flow: CustomerFlow, patch: Partial<CaseState> = {}): CustomerFlow {
   const decision = decide(buildCustomerCase(flow, patch), {safeguards:'on'});
@@ -86,7 +84,7 @@ export function routeCustomer(flow: CustomerFlow, patch: Partial<CaseState> = {}
 export function startCustomer(flow: CustomerFlow): CustomerFlow {
   const time = customerCaseRef(flow) === 'ZP-1002' ? '8:16 PM' : customerCaseRef(flow) === 'ZP-1001' ? '8:05 PM' : undefined;
   const started = flow.events.length ? flow : withEvent(flow,'issue_raised','Issue raised',time);
-  if (flow.selectedIssue === 'food_safety' || (flow.caseId === 'ZP-1007' && flow.selectedIssue === 'wrong_item')) return routeCustomer(started);
+  if (flow.selectedIssue === 'food_safety' || customerEvidence(flow).verifiedRecord==='duplicate_refund') return routeCustomer(started);
   return {...started,screen:'evidence'};
 }
 export function shareCustomerEvidence(flow: CustomerFlow): CustomerFlow {
@@ -95,8 +93,13 @@ export function shareCustomerEvidence(flow: CustomerFlow): CustomerFlow {
   const time = customerCaseRef(flow) === 'ZP-1002' ? '8:19 PM' : undefined;
   const next = withEvent({...flow,evidenceAdded:true}, 'evidence_shared',
     flow.selectedIssue === 'missing_item' ? 'Missing item selected (photo optional)' : 'Recorded sample evidence shared',time);
-  // Missing-item seed demonstrates an explicit human request, rather than a fabricated approval.
-  return flow.selectedIssue === 'missing_item' ? routeCustomer(next,{humanRequested:true}) : routeCustomer(next);
+  return routeCustomer(next);
+}
+export function submitDemoBill(flow:CustomerFlow):CustomerFlow {
+  if(flow.screen!=='evidence'||flow.questions!==1||flow.billShared) return flow;
+  const next=withEvent({...flow,billShared:true},'clarification_reply','Sample bill shared; assessed against synthetic records');
+  if(customerEvidence(next).requiredEvidenceVerified) return routeCustomer(next);
+  return unsuccessfulAnswer(next);
 }
 export function unsuccessfulAnswer(flow: CustomerFlow): CustomerFlow {
   if (flow.screen !== 'evidence' || flow.questions === 0 || flow.failures >= flow.questions) return flow;
@@ -155,11 +158,12 @@ const Secondary = ({children,onClick,disabled=false}:{children:ReactNode;onClick
 
 export type ChatMessage = {
   role: 'customer' | 'assistant'; text: string; time: string;
-  kind?: 'order' | 'photo' | 'bill' | 'item' | 'decision' | 'notification';
+  kind?: 'order' | 'photo' | 'bill' | 'item' | 'decision' | 'notification' | 'reviewer';
+  reviewer?: ReviewerRecord;
   outcome?: 'resolution' | 'denied' | 'review'; decision?: Decision;
 };
 export type ChatSession = { flow: CustomerFlow; messages: ChatMessage[] };
-export type ChatAction = 'start' | 'photo' | 'missing' | 'bill' | 'second_photo' | 'skip' | 'human' | 'yes' | 'notify' | 'text';
+export type ChatAction = 'start' | 'photo' | 'missing' | 'bill' | 'second_photo' | 'missing_confirm' | 'review_evidence' | 'review_skip' | 'skip' | 'human' | 'yes' | 'notify' | 'text';
 export function newChat(caseId: CaseId = 'ZP-1002', showOrders = true): ChatSession {
   const flow = newCustomerFlow(caseId);
   return {flow: {...flow, screen:showOrders?'orders':'issue'}, messages:[]};
@@ -185,7 +189,7 @@ const lastTime = (f: CustomerFlow) => f.events.at(-1)?.time ?? CUSTOMER_ORDERS[f
 function addMessage(s: ChatSession, role: ChatMessage['role'], text: string, extra: Partial<ChatMessage> = {}): ChatSession {
   return {...s,messages:[...s.messages,{role,text,time:lastTime(s.flow),...extra}]};
 }
-function receivedPhoto(f: CustomerFlow): string {
+export function receivedPhoto(f: CustomerFlow): string {
   // All are preloaded illustrations, not actual submitted images or evidence of fraud.
   if(f.caseId==='ZP-1002' && f.selectedIssue==='wrong_item') return DEMO_RECEIVED_PHOTO;
   if(f.selectedIssue==='wrong_item') return ORDER_PHOTOS[f.caseId==='ZP-1003'?'ZP-1004':'ZP-1003'];
@@ -203,8 +207,8 @@ function nextAssistant(s: ChatSession): ChatSession {
   if(f.screen==='resolution') return addMessage(s,'assistant',"The demo records confirm you're eligible for a simulated refund.",{kind:'decision',outcome:'resolution',decision:f.decision??undefined});
   if(f.screen==='denied') return addMessage(s,'assistant',"We couldn't approve this refund. Here's the reason and how to appeal.",{kind:'decision',outcome:'denied',decision:f.decision??undefined});
   // Acknowledgement and question are separate assistant messages, not one popup.
-  if(f.questions===1) return addMessage(addMessage(s,'assistant',"Thank you for sharing the photo."),'assistant',"Could you also share the bill or packaging label?\nClarification 1 of 2");
-  if(f.questions===2) return addMessage(addMessage(s,'assistant',"I still couldn't confirm the issue from that information."),'assistant',"Could you share another photo showing both the item and its packaging?\nClarification 2 of 2");
+  if(f.questions===1) return addMessage(addMessage(s,'assistant',f.selectedIssue==='missing_item'?"Thanks for confirming which item was missing.":"Thank you for sharing the sample photo."),'assistant',f.selectedIssue==='missing_item'?"Could you share the order receipt so we can check which item was charged?\nClarification 1 of 2":f.selectedIssue==='damaged_packaging'?"Could you share the bill or package label so we can match this packaging incident to your order?\nClarification 1 of 2":"Could you also share the bill or packaging label?\nClarification 1 of 2");
+  if(f.questions===2) return addMessage(addMessage(s,'assistant',"I still couldn't verify the claim from the recorded information."),'assistant',f.selectedIssue==='missing_item'?"Can you confirm that exactly one unit of the selected item was missing?\nClarification 2 of 2":f.selectedIssue==='damaged_packaging'?"Can you show the damaged seal or spilled packaging more clearly?\nClarification 2 of 2":"Could you share another photo showing both the item and its packaging?\nClarification 2 of 2");
   const acknowledgement=f.selectedIssue==='missing_item'?"I'm sorry an item was missing.":f.selectedIssue==='damaged_packaging'?"I'm sorry about the packaging issue.":"I'm sorry you received the wrong item.";
   const question=f.selectedIssue==='missing_item'?"Please select the missing item below. A photo isn't required.":f.selectedIssue==='damaged_packaging'?"Could you share a photo of the packaging?":"Could you share a clear photo of what you received?";
   return addMessage(addMessage(s,'assistant',acknowledgement),'assistant',question);
@@ -251,6 +255,11 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = ''): 
     return nextAssistant({...addMessage(s,'customer',f.screen==='denied'?'I want to appeal this decision.':f.screen==='resolution'?'No, my problem is not solved.':'Talk to a person'),flow:requestCustomerHuman(f)});
   }
   if(action==='yes' && f.screen==='resolution' && !f.confirmed) return confirmChat(addMessage(s,'customer','Yes, my problem was solved.'));
+  if((action==='review_evidence'||action==='review_skip')&&f.screen==='review'&&f.reviewEvidenceRequested) {
+    const provided=action==='review_evidence';
+    const updated=withEvent({...f,reviewEvidenceRequested:false,billShared:f.billShared||provided},'reviewer_evidence_reply',provided?'Sample receipt shared with reviewer':'Customer has no additional evidence');
+    return addMessage(addMessage({...s,flow:updated},'customer',provided?'Here is my available sample receipt.':"I don't have any additional evidence.",provided?{kind:'bill'}:{}),'assistant','Your update is saved for the reviewer. Your case stays with the human team.');
+  }
   if(action==='notify' && f.screen==='review' && !f.notified) return addMessage({...s,flow:{...f,notified:true}},'assistant','Notification preference saved in this demo. No external message will be sent.',{kind:'notification'});
   if(!active) return s;
   if((action==='photo' || action==='missing') && !f.evidenceAdded && f.questions===0) {
@@ -262,14 +271,45 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = ''): 
   }
   if(action==='skip' && !f.evidenceAdded && f.questions===0)
     return nextAssistant({...addMessage(s,'customer',"I can't provide a photo."),flow:requestCustomerHuman(f)});
-  if(f.questions>0 && f.failures<f.questions && (action==='skip' || action==='bill' && f.questions===1 || action==='second_photo' && f.questions===2)) {
+  if(f.questions>0 && f.failures<f.questions && (action==='skip' || action==='bill' && f.questions===1 || action==='second_photo' && f.questions===2 && f.selectedIssue!=='missing_item' || action==='missing_confirm' && f.questions===2 && f.selectedIssue==='missing_item')) {
     const kind=action==='bill'?'bill':action==='second_photo'?'photo':undefined;
-    const msg=action==='bill'?'I have shared the sample bill.':action==='second_photo'?'This is the only sample photo available.':f.questions===1?"I don't have the bill or label.":"I can't provide another photo.";
-    const sent=withEvent(f,'clarification_reply',kind==='bill'?'Sample bill shared (unverified)':kind==='photo'?'Sample photo resubmitted':'Evidence unavailable');
-    const withReply=addMessage({...s,flow:sent},'customer',msg,{kind});
-    return nextAssistant({...withReply,flow:unsuccessfulAnswer(sent)});
+    const msg=action==='missing_confirm'?'Yes, exactly one item was missing.':action==='bill'?'I have shared the sample bill.':action==='second_photo'?'This is the only sample photo available.':f.questions===1?"I don't have the bill or label.":f.selectedIssue==='missing_item'?"I can't confirm the quantity.":"I can't provide another photo.";
+    const sent=kind==='bill'?submitDemoBill(f):unsuccessfulAnswer(withEvent(f,'clarification_reply',kind==='photo'?'Sample photo resubmitted':action==='missing_confirm'?'Quantity confirmed (not independently verified)':'Evidence unavailable'));
+    const withReply=addMessage({...s,flow:sent},'customer',msg,{kind,time:[...sent.events].reverse().find(e=>e.type==='clarification_reply')?.time??lastTime(sent)});
+    return nextAssistant(withReply);
   }
   return s;
+}
+export type ReviewerAction = 'approve'|'evidence'|'deny';
+export type ReviewerRecord = {action:ReviewerAction;rationale:string;clause:string|null;independentRecordConfirmed:boolean};
+export const REVIEW_DENIAL_CLAUSES = [
+  {id:'4.1',label:'Verified order record contradicts the claim'},
+  {id:'4.2',label:'Verified prior refund'},
+] as const;
+export function applyReviewerDecision(s:ChatSession,record:ReviewerRecord):ChatSession {
+  const f=s.flow;
+  const rationale=record.rationale.trim();
+  if(f.screen!=='review'||f.reviewEvidenceRequested||!rationale||rationale.length>300) return s;
+  if(record.action==='deny' && (!record.independentRecordConfirmed||!REVIEW_DENIAL_CLAUSES.some(c=>c.id===record.clause))) return s;
+  const updated=withEvent({...f,screen:record.action==='approve'?'resolution':record.action==='deny'?'denied':'review',confirmed:false,
+    reviewEvidenceRequested:record.action==='evidence'},'reviewer_decision','Reviewer: '+record.action);
+  const message=record.action==='approve'?'A human reviewer approved your simulated refund.':record.action==='deny'?'A human reviewer could not approve this refund.':'A human reviewer requested more evidence.';
+  return addMessage({...s,flow:updated},'assistant',message,{kind:'reviewer',reviewer:{...record,rationale,clause:record.action==='deny'?record.clause:null}});
+}
+/** Same-tab demonstration bridge. Not live Supabase persistence, auth or a real review queue. */
+export function readDemoHandoff():ChatSession|null {
+  const s=loadChat();
+  return s.flow.events.some(e=>e.type==='human_queued')?s:null;
+}
+export function recordDemoReviewerDecision(caseId:string,record:ReviewerRecord):ChatSession|null {
+  try {
+    const previous=readDemoHandoff();
+    if(!previous||customerCaseRef(previous.flow)!==caseId) return null;
+    const next=applyReviewerDecision(previous,record);
+    if(next===previous) return null;
+    sessionStorage.setItem(CUSTOMER_DEMO_KEY,JSON.stringify({...next,presentation:{shown:previous.messages.length,ready:false,streamedWords:0}}));
+    return next;
+  } catch { return null; }
 }
 function confirmChat(s: ChatSession): ChatSession {
   return addMessage({...s,flow:withEvent({...s.flow,confirmed:true},'customer_confirmed','Customer confirmed resolution')},'assistant','Thank you for confirming. Your simulated case is now marked resolved.');
@@ -338,26 +378,32 @@ function ChatTyping() {
   return <div className="chat-row chat-assistant" role="status" aria-label="Support assistant is preparing a demo reply"><div className="chat-bubble chat-typing"><span/><span/><span/></div></div>;
 }
 
-function ChatStreaming({text}:{text:string}) {
-  return <div className="chat-row chat-assistant" aria-hidden="true"><div className="chat-bubble chat-streaming"><div className="chat-author">Support assistant <span>· Demo</span></div><div className="chat-text">{text}<span className="chat-stream-cursor"/></div></div></div>;
+function ChatStreaming({text,reviewer=false}:{text:string;reviewer?:boolean}) {
+  return <div className="chat-row chat-assistant" aria-hidden="true"><div className="chat-bubble chat-streaming"><div className="chat-author">{reviewer?'Human reviewer':'Support assistant'} <span>· Demo</span></div><div className="chat-text">{text}<span className="chat-stream-cursor"/></div></div></div>;
 }
 function Bill({order}:{order:DemoOrder}) {
   return <div className="chat-bill"><div className="chat-bill-head"><strong>ORDER RECEIPT</strong><span>SAMPLE</span></div><p>#{order.order} · {order.placed} IST</p><div className="chat-bill-line"><span>{order.item} × {order.qty}</span><b>₹{order.amount}</b></div><div className="chat-bill-line chat-bill-total"><strong>Total</strong><strong>₹{order.amount}</strong></div><small>Illustrative receipt · Not a verified bill</small></div>;
 }
 function OutcomeCard({message,flow}:{message:ChatMessage;flow:CustomerFlow}) {
   const order=CUSTOMER_ORDERS[flow.caseId]; const d=message.decision;
-  if(message.outcome==='resolution') return <div className="chat-outcome chat-success"><strong>Simulated refund</strong><div className="chat-refund">₹{order.amount}</div><p>{d?.explanation}</p><small>Policy clause {d?.clauseId} (demo) · ETA 2–3 days (assumption)</small><p><b>Was your problem solved?</b></p></div>;
+  if(message.outcome==='resolution') return <div className="chat-outcome chat-success"><strong>Simulated refund</strong><div className="chat-refund">₹{demoRefundAmount(order.amount,order.qty,flow.selectedIssue)}</div><p>{d?.explanation}</p><p>{customerEvidence(flow).evidenceNote}</p>{flow.selectedIssue==='missing_item'&&<small>Refund for 1 missing unit, not the whole order.</small>}<small>Policy clause {d?.clauseId} (demo) · ETA 2–3 days (assumption)</small><p><b>Was your problem solved?</b></p></div>;
   if(message.outcome==='denied') return <div className="chat-outcome chat-denial"><strong>Refund not approved</strong><p>{d?.explanation}</p><small>Checked: verified demo order and prior refund record.</small><small>Policy clause {d?.clauseId} (demo)</small><p>A person reviews every appeal.</p></div>;
   const safety=d?.action==='urgent_human';
   return <div className="chat-outcome chat-queue"><strong>{safety?'Priority specialist review':'Review requested'}</strong><p>{d?.explanation}</p><p>{flow.evidenceAdded && flow.selectedIssue!=='missing_item'?'Your photo and messages':'Your case details and messages'} are retained locally in this demo, so you would not need to repeat them.</p><small>{safety?'Priority queue · Wait unavailable':'About '+DEMO_CONFIG.defaultWaitMinutes+' min (demo assumption)'}</small><small>Case {customerCaseRef(flow)} · Rule {d?.ruleNumber}</small>{safety&&<p>If you are in immediate danger, contact local emergency services. This demo cannot arrange emergency help.</p>}<small>No real support request has been sent.</small><details className="chat-timeline"><summary>View case timeline</summary>{flow.events.filter(e=>!['clarification_unsuccessful','clarification_reply'].includes(e.type)).map(e=><div key={e.id}><time>{e.time}</time><span>{e.label}</span></div>)}</details></div>;
 }
 function ChatBubble({message,flow}:{message:ChatMessage;flow:CustomerFlow}) {
   return <div className={'chat-row chat-'+message.role}><div className="chat-bubble">
-    {message.role==='assistant'&&<div className="chat-author">Support assistant <span>· Demo</span></div>}
+    {message.role==='assistant'&&<div className="chat-author">{message.kind==='reviewer'?'Human reviewer':'Support assistant'} <span>· Demo</span></div>}
     {message.kind==='order'?<OrderChatCard flow={flow}/>:<div className="chat-text">{message.text}</div>}
     {message.kind==='photo'&&<figure className="chat-photo"><img src={receivedPhoto(flow)} alt="Preloaded simulated food evidence"/><figcaption>Sample photo · Not live verification</figcaption></figure>}
     {message.kind==='bill'&&<Bill order={CUSTOMER_ORDERS[flow.caseId]}/>}
     {message.kind==='decision'&&<OutcomeCard message={message} flow={flow}/>}
+    {message.kind==='reviewer'&&message.reviewer&&<div className={'chat-outcome '+(message.reviewer.action==='approve'?'chat-success':message.reviewer.action==='deny'?'chat-denial':'chat-queue')}>
+      {message.reviewer.action==='approve'&&<><strong>Simulated refund</strong><div className="chat-refund">₹{demoRefundAmount(CUSTOMER_ORDERS[flow.caseId].amount,CUSTOMER_ORDERS[flow.caseId].qty,flow.selectedIssue)}</div><small>Refund ETA 2–3 days (demo assumption)</small></>}
+      <p><strong>Reviewer rationale:</strong> {message.reviewer.rationale}</p>
+      {message.reviewer.action==='deny'&&<small>Demo clause {message.reviewer.clause} · Appeal available</small>}
+      {message.reviewer.action==='approve'&&<p><strong>Was your problem solved?</strong></p>}
+    </div>}
     <div className="chat-time">{message.time} {message.role==='customer'?' · Sent':''}</div>
   </div></div>;
 }
@@ -391,32 +437,34 @@ export function CustomerSupport() {
   const active=flow.screen==='evidence';
   const terminal=ready&&(flow.screen==='review'||flow.confirmed);
   const missing=flow.selectedIssue==='missing_item';
-  const pending=ready && active && (flow.questions===0?(missing?'missing':'photo'):flow.questions===1?'bill':'second_photo');
+  const pending=ready && active && (flow.questions===0?(missing?'missing':'photo'):flow.questions===1?'bill':missing?'missing_confirm':'second_photo');
   const send=()=>{if(!draft.trim()||terminal||!ready)return;dispatch('text',draft);setDraft('');};
   return <main className="customer-page chat-page">
     <header className="chat-header">
       <button type="button" className="chat-icon-button" aria-label="Back to orders" onClick={reset}>←</button>
       <div><h1>Support chat</h1><p>Case {customerCaseRef(flow)}</p></div>
-      <button type="button" className="chat-human-link" disabled={flow.screen==='review'} onClick={()=>dispatch('human')}>{flow.screen==='review'?'Review queued':'Talk to a person'}</button>
+      <button type="button" className="chat-human-link" disabled={flow.screen==='review'} onClick={()=>dispatch('human')}>{flow.screen==='review'?(flow.reviewEvidenceRequested?'Reviewer requested evidence':'Review queued'):'Talk to a person'}</button>
     </header>
     <div className="chat-thread" ref={scroll} role="log" aria-label="Support conversation" aria-live="polite">
       <div className="chat-date">Today · Simulated IST</div>
       {session.messages.slice(0,shown).map((m,i)=><ChatBubble key={i} message={m} flow={flow}/>)}
-      {!ready && session.messages[shown]?.role==='assistant'&&(streamedWords>0?<ChatStreaming text={partialChatText(view)}/>:<ChatTyping/>)}
+      {!ready && session.messages[shown]?.role==='assistant'&&(streamedWords>0?<ChatStreaming text={partialChatText(view)} reviewer={session.messages[shown]?.kind==='reviewer'}/>:<ChatTyping/>)}
       {pending&&attachmentOpen&&<div className="chat-attachment">
-        <div className="chat-attachment-heading"><strong>{pending==='missing'?'Missing item selected':pending==='bill'?'Sample bill selected':pending==='second_photo'?'Available sample photo':'Sample photo selected'}</strong><span>✓ Selected</span></div>
-        {pending==='bill'?<Bill order={order}/>:pending==='missing'?<div className="chat-item"><img src={ORDER_PHOTOS[order.id]} alt=""/><div><strong>{order.item}</strong><p>1 missing · Qty ordered {order.qty}</p></div></div>:<img className="chat-preview" src={receivedPhoto(flow)} alt="Preselected sample food photo"/>}
+        <div className="chat-attachment-heading"><strong>{(pending==='missing'||pending==='missing_confirm')?'Missing item selected':pending==='bill'?'Sample bill selected':pending==='second_photo'?'Available sample photo':'Sample photo selected'}</strong><span>✓ Selected</span></div>
+        {pending==='bill'?<Bill order={order}/>:(pending==='missing'||pending==='missing_confirm')?<div className="chat-item"><img src={ORDER_PHOTOS[order.id]} alt=""/><div><strong>{order.item}</strong><p>1 missing · Qty ordered {order.qty}</p></div></div>:<img className="chat-preview" src={receivedPhoto(flow)} alt="Preselected sample food photo"/>}
+        {pending==='photo'&&flow.selectedIssue==='damaged_packaging'&&<p className="chat-hint">Illustrative order photo, not proof of package damage. The recorded demo incident and receipt determine eligibility.</p>}
         {pending==='second_photo'&&<p className="chat-hint">Only the original demo photo is available; resubmitting does not verify the complaint.</p>}
-        <Primary onClick={()=>dispatch(pending)}>{pending==='bill'?'Share bill':pending==='missing'?'Share item and request review':pending==='second_photo'?'Share available photo':'Share photo'}</Primary>
-        {pending!=='missing'&&<button className="chat-skip" type="button" onClick={()=>dispatch('skip')}>{pending==='bill'?"I don't have the bill":pending==='second_photo'?"I can't provide another photo":"I can't provide a photo"}</button>}
+        <Primary onClick={()=>dispatch(pending)}>{pending==='bill'?'Share bill':pending==='missing'?'Share missing item':pending==='missing_confirm'?'Confirm one missing item':pending==='second_photo'?'Share available photo':'Share photo'}</Primary>
+        {pending!=='missing'&&<button className="chat-skip" type="button" onClick={()=>dispatch('skip')}>{pending==='bill'?"I don't have the bill":pending==='second_photo'?"I can't provide another photo":pending==='missing_confirm'?"I can't confirm quantity":"I can't provide a photo"}</button>}
       </div>}
       {ready&&flow.screen==='resolution'&&!flow.confirmed&&<div className="chat-options"><Primary onClick={()=>dispatch('yes')}>Yes</Primary><Secondary onClick={()=>dispatch('human')}>No, talk to a person</Secondary></div>}
       {ready&&flow.screen==='denied'&&<Primary onClick={()=>dispatch('human')}>Appeal this decision</Primary>}
-      {ready&&flow.screen==='review'&&<div className="chat-options"><Primary disabled={flow.notified} onClick={()=>dispatch('notify')}>{flow.notified?'Demo notification saved':'Notify me'}</Primary><Secondary onClick={reset}>Back to orders</Secondary></div>}
+      {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&<div className="chat-attachment"><strong>Available sample receipt</strong><Bill order={order}/><Primary onClick={()=>dispatch('review_evidence')}>Share with reviewer</Primary><Secondary onClick={()=>dispatch('review_skip')}>I have no additional evidence</Secondary></div>}
+      {ready&&flow.screen==='review'&&!flow.reviewEvidenceRequested&&<div className="chat-options"><Primary disabled={flow.notified} onClick={()=>dispatch('notify')}>{flow.notified?'Demo notification saved':'Notify me'}</Primary><Secondary onClick={reset}>Back to orders</Secondary></div>}
       {ready&&flow.confirmed&&<Secondary onClick={reset}>Back to orders</Secondary>}
     </div>
     <div className="chat-bottom">
-      {terminal?<p className="chat-terminal">{flow.confirmed?'Customer-confirmed resolution':'Human review queued · Demo only'}</p>:<form className="chat-composer" onSubmit={e=>{e.preventDefault();send();}}>
+      {terminal?<p className="chat-terminal">{flow.confirmed?'Customer-confirmed resolution':flow.reviewEvidenceRequested?'Awaiting your evidence · Human team':'Human review queued · Demo only'}</p>:<form className="chat-composer" onSubmit={e=>{e.preventDefault();send();}}>
         <button type="button" onClick={()=>setAttachmentOpen(v=>!v)} disabled={!pending} className="chat-icon-button chat-paperclip" aria-label="Show sample attachment" aria-expanded={attachmentOpen}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5 12 20.5a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4.2 4.2l-9 9a1.5 1.5 0 0 1-2.1-2.1l8-8"/></svg></button>
         <input aria-label="Type your message" placeholder={ready?"Type your message...":"Waiting for reply..."} disabled={!ready} value={draft} maxLength={500} onChange={e=>setDraft(e.target.value)}/>
         <button className="chat-send" type="submit" disabled={!ready||!draft.trim()} aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="m22 2-11 11"/></svg></button>
