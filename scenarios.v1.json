@@ -1,0 +1,28 @@
+{
+  "version": "1.0",
+  "targetScenarioCount": 40,
+  "scenarioCount": 12,
+  "maxSimulatedNewQuestions": 5,
+  "base": {
+    "issue": "wrong_item", "safety": false, "humanRequested": false,
+    "reopened": false, "appealed": false, "clarificationsAsked": 0,
+    "unsuccessfulClarifications": 0, "orderValuePaise": 25000, "disputed": false,
+    "aiStatus": "valid", "aiConfidence": 0.9, "photoSignal": "supports",
+    "policyStatus": "eligible", "orderVerified": true,
+    "requiredEvidenceVerified": true, "verifiedRecord": "none"
+  },
+  "scenarios": [
+    {"id":"S01","name":"Safety beats other rules","patch":{"issue":"food_safety","safety":true,"humanRequested":true,"policyStatus":"unclear"},"expected":{"on":1,"off":9},"expectedAction":{"on":"urgent_human","off":"clarify"}},
+    {"id":"S02","name":"Explicit human request","patch":{"humanRequested":true},"expected":{"on":2,"off":7},"expectedAction":{"on":"human_review","off":"auto_resolve"}},
+    {"id":"S03","name":"Reopened eligible case","patch":{"reopened":true},"expected":{"on":3,"off":3},"expectedAction":{"on":"human_review","off":"human_review"}},
+    {"id":"S04","name":"Two unsuccessful clarification rounds","patch":{"clarificationsAsked":2,"unsuccessfulClarifications":2,"policyStatus":"unclear","photoSignal":"unclear"},"expected":{"on":4,"off":9},"expectedAction":{"on":"human_review","off":"clarify"}},
+    {"id":"S05","name":"Timeout is not a denial","patch":{"aiStatus":"timeout","policyStatus":"ineligible","verifiedRecord":"order_contradiction"},"expected":{"on":5,"off":5},"expectedAction":{"on":"clarify","off":"clarify"}},
+    {"id":"S06","name":"High value goes to human","patch":{"orderValuePaise":50000},"expected":{"on":6,"off":6},"expectedAction":{"on":"human_review","off":"human_review"}},
+    {"id":"S07","name":"Policy-eligible wrong item","patch":{},"expected":{"on":7,"off":7},"expectedAction":{"on":"auto_resolve","off":"auto_resolve"}},
+    {"id":"S08","name":"Verified prior refund","patch":{"policyStatus":"ineligible","verifiedRecord":"duplicate_refund"},"expected":{"on":8,"off":8},"expectedAction":{"on":"deny","off":"deny"}},
+    {"id":"S09","name":"Unclear evidence","patch":{"policyStatus":"unclear","photoSignal":"unclear","requiredEvidenceVerified":false},"expected":{"on":9,"off":9},"expectedAction":{"on":"clarify","off":"clarify"}},
+    {"id":"S10","name":"No known policy match","patch":{"issue":"unknown","policyStatus":"unknown"},"expected":{"on":10,"off":10},"expectedAction":{"on":"human_review","off":"human_review"}},
+    {"id":"S11","name":"Missing item, no photo needed","patch":{"issue":"missing_item","photoSignal":"not_provided","aiStatus":"not_needed","aiConfidence":null},"expected":{"on":7,"off":7},"expectedAction":{"on":"auto_resolve","off":"auto_resolve"}},
+    {"id":"S12","name":"Photo contradiction alone cannot deny","patch":{"policyStatus":"ineligible","photoSignal":"contradicts","verifiedRecord":"none","requiredEvidenceVerified":false},"expected":{"on":9,"off":9},"expectedAction":{"on":"clarify","off":"clarify"}}
+  ]
+}

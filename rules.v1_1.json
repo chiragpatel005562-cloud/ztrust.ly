@@ -1,0 +1,25 @@
+{
+  "version": "1.1",
+  "demoOnly": true,
+  "maxClarifications": 2,
+  "highValueAtPaise": 50000,
+  "minConfidence": 0.7,
+  "agingThresholdMinutes": 45,
+  "defaultWaitMinutes": 20,
+  "rules": [
+    {"number":1,"predicate":"safety","action":"urgent_human","reasonCode":"SAFETY","explanation":"Your concern needs priority review by a specialist."},
+    {"number":2,"predicate":"humanRequested","action":"human_review","reasonCode":"HUMAN_REQUEST","explanation":"We have requested a person to review your case."},
+    {"number":3,"predicate":"reopenedOrAppealed","action":"human_review","reasonCode":"REOPENED_OR_APPEALED","explanation":"A person will review your case again."},
+    {"number":4,"predicate":"limitReached","action":"human_review","reasonCode":"LIMIT_REACHED","explanation":"We could not confirm the issue after two questions. A person will review it."},
+    {"number":5,"predicate":"aiUnavailable","action":"clarify","reasonCode":"AI_UNCLEAR","explanation":"We need one more detail to understand your issue."},
+    {"number":6,"predicate":"highValueOrDisputed","action":"human_review","reasonCode":"MANUAL_VERIFICATION","explanation":"A person needs to check this case."},
+    {"number":7,"predicate":"verifiedEligible","action":"auto_resolve","reasonCode":"ELIGIBLE","explanation":"The order and required evidence support this simulated resolution."},
+    {"number":8,"predicate":"verifiedIneligible","action":"deny","reasonCode":"ORDER_RECORD_CONTRADICTION","explanation":"Verified order records do not support this refund request."},
+    {"number":9,"predicate":"unclear","action":"clarify","reasonCode":"EVIDENCE_UNCLEAR","explanation":"We need one more detail to confirm your issue."},
+    {"number":10,"predicate":"default","action":"human_review","reasonCode":"DEFAULT_HUMAN","explanation":"A person will review the details."}
+  ],
+  "clauses": {
+    "wrongItem":"3.2", "missingItem":"3.3", "damagedPackaging":"3.4",
+    "orderContradiction":"4.1", "duplicateRefund":"4.2"
+  }
+}

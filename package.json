@@ -1,0 +1,8 @@
+{
+  "name": "zomato-resolution-engine-starter",
+  "private": true,
+  "type": "module",
+  "scripts": {"test": "vitest run", "eval": "node --experimental-strip-types scripts/eval.ts", "typecheck":"tsc --noEmit"},
+  "devDependencies": {"typescript":"^5.8.3","vitest":"^3.2.0","@types/node":"^22.15.0"},
+  "engines":{"node":">=22.18.0"}
+}
