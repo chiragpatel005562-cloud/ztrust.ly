@@ -1,129 +1,82 @@
-import { useMemo, useState } from 'react';
-import { decide } from '../engine/decide';
-import type { CaseState } from '../engine/decide';
-import { baseCase } from '../eval/run';
-
-const foodImage = 'https://images.pexels.com/photos/9045147/pexels-photo-9045147.jpeg?auto=compress&cs=tinysrgb&h=650&w=940';
-
-type QueueCase = {
-  id: string;
-  issue: string;
-  tag: string;
-  wait: number;
-  tier: 'urgent' | 'human' | 'reopened' | 'limit';
-  tone: 'amber' | 'neutral' | 'red';
-  order?: string;
-};
-
-const queueCases: QueueCase[] = [
-  { id: 'ZP-1001', issue: 'Safety concern', tag: 'Safety · Urgent', wait: 42, tier: 'urgent', tone: 'amber', order: 'ZP-839270' },
-  { id: 'ZP-1003', issue: 'Missing item', tag: 'Human request', wait: 27, tier: 'human', tone: 'neutral', order: 'ZP-839272' },
-  { id: 'ZP-1005', issue: 'Packaging issue', tag: 'Reopened', wait: 12, tier: 'reopened', tone: 'neutral', order: 'ZP-839274' },
-  { id: 'ZP-1004', issue: 'Packaging issue', tag: 'Limit reached', wait: 55, tier: 'limit', tone: 'neutral', order: 'ZP-839273' },
-  { id: 'ZP-1002', issue: 'Wrong item', tag: 'Limit reached', wait: 18, tier: 'limit', tone: 'red', order: 'ZP-839271' },
+import {useState} from 'react';
+import {
+  CUSTOMER_ORDERS, ORDER_PHOTOS, customerCaseRef, customerEvidence, issueLabel, receivedPhoto,
+  readDemoHandoff, recordDemoReviewerDecision, REVIEW_DENIAL_CLAUSES,
+  type ChatSession, type ReviewerAction,
+} from './CustomerSupport';
+type QueueCase={id:string;issue:string;tag:string;wait:number;tier:number;tone:'amber'|'neutral'|'red';order:string;active?:boolean};
+const snapshot:QueueCase[]=[
+ {id:'ZP-1001',issue:'Safety concern',tag:'Safety · Urgent',wait:42,tier:0,tone:'amber',order:'ZP-839270'},
+ {id:'ZP-1003',issue:'Missing item',tag:'Human request',wait:27,tier:1,tone:'neutral',order:'ZP-839272'},
+ {id:'ZP-1005',issue:'Packaging issue',tag:'Reopened',wait:12,tier:2,tone:'neutral',order:'ZP-839274'},
+ {id:'ZP-1002',issue:'Wrong item',tag:'Limit reached',wait:18,tier:3,tone:'red',order:'ZP-839271'},
+ {id:'ZP-1004',issue:'Packaging issue',tag:'Limit reached',wait:55,tier:3,tone:'neutral',order:'ZP-839273'},
 ];
-
-type ReviewerDecision = 'approve' | 'evidence' | 'deny' | null;
-
-export function ReviewerConsole() {
-  const [selectedId, setSelectedId] = useState('ZP-1002');
-  const [decision, setDecision] = useState<ReviewerDecision>(null);
-  const [rationale, setRationale] = useState('');
-  const [recorded, setRecorded] = useState(false);
-  const selectedCase = useMemo(() => queueCases.find((item) => item.id === selectedId) ?? queueCases[4], [selectedId]);
-
-  const selectCase = (id: string) => {
-    setSelectedId(id);
-    setDecision(null);
-    setRationale('');
-    setRecorded(false);
-  };
-
-  const canRecord = decision !== null && rationale.trim().length > 0 && rationale.trim().length <= 300;
-  const recordDecision = () => {
-    if (canRecord) setRecorded(true);
-  };
-
-  return (
-    <main className="reviewer-page">
-      <div className="reviewer-intro">
-        <div>
-          <p className="eyebrow">Human operations</p>
-          <h1>Reviewer console</h1>
-        </div>
-        <div className="demo-clock"><span className="live-dot" /> Demo clock · 8:47 PM IST</div>
-      </div>
-      <div className="console-layout">
-        <aside className="queue-panel">
-          <div className="queue-heading"><div><h2>Review queue</h2><p>Priority, then waiting time</p></div><span className="queue-count">5</span></div>
-          <div className="queue-list">
-            {queueCases.map((item) => (
-              <button className={`queue-item ${selectedId === item.id ? 'queue-item-selected' : ''}`} type="button" key={item.id} onClick={() => selectCase(item.id)}>
-                <div className="queue-item-title"><strong>{item.id} · {item.issue}</strong><span>Waiting {item.wait} min</span></div>
-                <span className={`queue-tag queue-tag-${item.tone}`}>{item.tag}</span>
-              </button>
-            ))}
-          </div>
-        </aside>
-        <section className="case-panel">
-          <div className="case-panel-heading">
-            <div><p className="eyebrow">Case detail</p><h2>{selectedCase.id} · {selectedCase.issue}</h2><p>Order #{selectedCase.order} · Queue entry 8:29 PM IST</p></div>
-            <span className="waiting-badge">Waiting {selectedCase.wait} min · 8:47 PM</span>
-          </div>
-          <div className="detail-grid">
-            <OrderSummary selectedCase={selectedCase} />
-            <AdvisorySummary selectedCase={selectedCase} />
-          </div>
-          <DecisionCard decision={decision} rationale={rationale} onDecision={setDecision} onRationale={setRationale} canRecord={canRecord} recorded={recorded} onRecord={recordDecision} />
-        </section>
-      </div>
-    </main>
-  );
+function activeQueue(s:ChatSession):QueueCase {
+ const f=s.flow;const d=f.decision;
+ const rule=d?.ruleNumber;
+ const tier=d?.action==='urgent_human'?0:rule===2?1:rule===3?2:3;
+ const tag=f.screen!=='review'?'Decision recorded':f.reviewEvidenceRequested?'Awaiting customer evidence':tier===0?'Safety · Urgent':tier===1?'Human request':tier===2?'Reopened / appealed':rule===4?'Limit reached':'Manual verification';
+ // Frozen wait values exist only for the original recorded case. New cases have no observed wait.
+ const wait=customerCaseRef(f)==='ZP-1002'&&rule===4?18:0;
+ return {id:customerCaseRef(f),issue:issueLabel(f.selectedIssue),tag,wait,tier,tone:tier===0?'amber':tier===3?'red':'neutral',order:CUSTOMER_ORDERS[f.caseId].order,active:true};
 }
-
-function OrderSummary({ selectedCase }: { selectedCase: QueueCase }) {
-  const state: CaseState = { ...baseCase, issue: selectedCase.id === 'ZP-1003' ? 'missing_item' : selectedCase.id === 'ZP-1005' || selectedCase.id === 'ZP-1004' ? 'damaged_packaging' : selectedCase.id === 'ZP-1001' ? 'food_safety' : 'wrong_item' };
-  const decision = decide(state, { safeguards: 'on' });
-  return (
-    <article className="detail-card order-summary-card">
-      <h3>Order summary</h3>
-      <div className="order-summary-row"><img src={foodImage} alt="Veg Hakka Noodles" /><div><strong>{selectedCase.id === 'ZP-1002' ? 'Veg Hakka Noodles' : selectedCase.issue} · ₹250 · Qty 1</strong><span>Placed today, 8:14 PM IST</span></div></div>
-      <div className="received-evidence"><img src={foodImage} alt="Received food evidence" /><div><strong>Received photo</strong><span className="advisory-chip">Unclear (advisory)</span><strong>Clarifications 2/2</strong><span>Label or bill not visible.</span></div></div>
-      <p className="rule-note">Routing outcome: {decision.action === 'auto_resolve' ? 'Eligible resolution' : 'Human review'} · demo rule set v1.1</p>
-    </article>
-  );
-}
-
-function AdvisorySummary({ selectedCase }: { selectedCase: QueueCase }) {
-  return (
-    <article className="detail-card advisory-card">
-      <h3>AI case summary <span>(advisory)</span></h3>
-      <p>Verify against the evidence. Customer reports receiving a different dish instead of Veg Hakka Noodles; two questions did not confirm the item.</p>
-      <h3>Suggested action <span>(advisory)</span></h3>
-      <p>Review available evidence and request additional context only if needed.</p>
-      <h3>Event history · Today (IST)</h3>
-      <div className="event-history"><span>8:16 PM</span><span>Issue raised</span><span>8:19 PM</span><span>Evidence shared</span><span>8:21 PM</span><span>Clarification 1</span><span>8:26 PM</span><span>Clarification 2</span><span>8:29 PM</span><span>{selectedCase.id === 'ZP-1002' ? 'Escalated · 2 unsuccessful clarifications' : 'Queued for review'}</span></div>
-    </article>
-  );
-}
-
-type DecisionCardProps = { decision: ReviewerDecision; rationale: string; onDecision: (decision: ReviewerDecision) => void; onRationale: (value: string) => void; canRecord: boolean; recorded: boolean; onRecord: () => void };
-function DecisionCard({ decision, rationale, onDecision, onRationale, canRecord, recorded, onRecord }: DecisionCardProps) {
-  return (
+export function ReviewerConsole(){
+ const [handoff,setHandoff]=useState(readDemoHandoff);
+ const [selectedId,setSelectedId]=useState(()=>handoff?customerCaseRef(handoff.flow):'ZP-1002');
+ const [decision,setDecision]=useState<ReviewerAction|null>(null);
+ const [rationale,setRationale]=useState('');
+ const [clause,setClause]=useState('');
+ const [verified,setVerified]=useState(false);
+ const [feedback,setFeedback]=useState('');
+ const live=handoff?activeQueue(handoff):null;
+ const queue=live?[...snapshot.filter(x=>x.id!==live.id),live].sort((a,b)=>a.tier-b.tier||b.wait-a.wait):snapshot;
+ const selected=queue.find(c=>c.id===selectedId)??queue[0];
+ const current=selected.active&&handoff?handoff:null;
+ const actionable=!!current&&current.flow.screen==='review'&&!current.flow.reviewEvidenceRequested;
+ const canRecord=actionable&&!!decision&&!!rationale.trim()&&rationale.trim().length<=300&&(decision!=='deny'||!!clause&&verified);
+ const select=(id:string)=>{setSelectedId(id);setDecision(null);setRationale('');setClause('');setVerified(false);setFeedback('');};
+ const record=()=>{
+   if(!canRecord||!decision)return;
+   const next=recordDemoReviewerDecision(selected.id,{action:decision,rationale,clause:decision==='deny'?clause:null,independentRecordConfirmed:verified});
+   if(next){setHandoff(next);setFeedback('Decision recorded. Open Customer Support to see it in the same conversation.');}
+   else setFeedback('Could not record the decision. Reopen the reviewer console and try again.');
+ };
+ return <main className="reviewer-page">
+  <div className="reviewer-intro"><div><p className="eyebrow">Human operations</p><h1>Reviewer console</h1></div><div className="demo-clock"><span className="live-dot"/> Demo · Same browser tab</div></div>
+  <div className="console-layout">
+   <aside className="queue-panel"><div className="queue-heading"><div><h2>Review queue</h2><p>Priority, then waiting time</p></div><span className="queue-count">{queue.length}</span></div>
+    <div className="queue-list">{queue.map(c=><button className={'queue-item '+(selected.id===c.id?'queue-item-selected':'')} type="button" key={c.id} onClick={()=>select(c.id)}><div className="queue-item-title"><strong>{c.id} · {c.issue}</strong><span>{c.active&&c.wait===0?'New demo case':'Waiting '+c.wait+' min'}</span></div><span className={'queue-tag queue-tag-'+c.tone}>{c.tag}</span>{c.wait>45&&<span className="queue-tag queue-tag-amber">Waiting too long</span>}<small>{c.active?'Current demo case':'Recorded sample · Read only'}</small></button>)}</div>
+   </aside>
+   <section className="case-panel"><div className="case-panel-heading"><div><p className="eyebrow">{current?'Current case':'Recorded sample'}</p><h2>{selected.id} · {selected.issue}</h2><p>Order #{selected.order}</p></div><span className="waiting-badge">{selected.active&&selected.wait===0?'New demo case':selected.wait+' min · simulated'}</span></div>
+    {current?<ActiveDetail session={current}/>:<SnapshotDetail selected={selected}/>}
     <article className="decision-card">
-      <div className="decision-heading"><div><h3>Reviewer decision</h3><p>Select one action and explain the evidence behind it.</p></div>{recorded && <span className="recorded-chip">Decision recorded</span>}</div>
-      <div className="decision-options">
-        <DecisionOption active={decision === 'approve'} label="Approve simulated refund" onClick={() => onDecision('approve')} />
-        <DecisionOption active={decision === 'evidence'} label="Request more evidence" onClick={() => onDecision('evidence')} />
-        <DecisionOption active={decision === 'deny'} label="Deny with reason" onClick={() => onDecision('deny')} />
-      </div>
-      <div className="rationale-label"><label htmlFor="rationale">Rationale (required)</label><span>{rationale.length}/300</span></div>
-      <textarea id="rationale" value={rationale} maxLength={300} onChange={(event) => onRationale(event.target.value)} placeholder="Explain your decision using the available evidence." />
-      <button className="button button-primary decision-submit" type="button" disabled={!canRecord || recorded} onClick={onRecord}>{recorded ? 'Recorded' : 'Record decision'}</button>
+     <div className="decision-heading"><div><h3>Reviewer decision</h3><p>{actionable?'Choose an action and record the rationale.':'Only the current queued demo case can be updated.'}</p></div>{current&&!actionable&&<span className="recorded-chip">{current.flow.reviewEvidenceRequested?'Awaiting evidence':'Decision recorded'}</span>}</div>
+     <div className="decision-options">{([['approve','Approve simulated refund'],['evidence','Request more evidence'],['deny','Deny with reason']] as const).map(([action,label])=><button key={action} className={'decision-option '+(decision===action?'decision-option-active':'')} type="button" disabled={!actionable} onClick={()=>{setDecision(action);setClause('');setVerified(false);}}><span className={'radio '+(decision===action?'radio-selected':'')}/>{label}</button>)}</div>
+     {decision==='deny'&&<><label htmlFor="clause">Policy clause (demo)</label><select id="clause" value={clause} onChange={e=>setClause(e.target.value)} disabled={!actionable}><option value="">Select a verified reason</option>{REVIEW_DENIAL_CLAUSES.map(c=><option key={c.id} value={c.id}>{c.id} · {c.label}</option>)}</select><label><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)} disabled={!actionable}/> I confirm an independent record supports this reason (simulated human verification).</label><p>The customer will see the reason and an appeal option. Photo uncertainty alone cannot justify denial.</p></>}
+     <div className="rationale-label"><label htmlFor="rationale">Rationale (required)</label><span>{rationale.length}/300</span></div><textarea id="rationale" disabled={!actionable} value={rationale} maxLength={300} onChange={e=>setRationale(e.target.value)} placeholder="Explain your decision using the available evidence."/>
+     <button className="button button-primary decision-submit" type="button" disabled={!canRecord} onClick={record}>Record decision</button>
+     {feedback&&<p role="status">{feedback}</p>}
+     {!current&&<p>Start a customer complaint, request human review, then return to this console. The original samples are read-only illustrations.</p>}
     </article>
-  );
+   </section>
+  </div>
+ </main>;
 }
-
-function DecisionOption({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
-  return <button className={`decision-option ${active ? 'decision-option-active' : ''}`} type="button" onClick={onClick}><span className={`radio ${active ? 'radio-selected' : ''}`} />{label}</button>;
+function ActiveDetail({session}:{session:ChatSession}){
+ const f=session.flow,order=CUSTOMER_ORDERS[f.caseId],e=customerEvidence(f);
+ return <div className="detail-grid">
+  <article className="detail-card order-summary-card"><h3>Order summary</h3><div className="order-summary-row"><img src={ORDER_PHOTOS[order.id]} alt={order.item+' sample'}/><div><strong>{order.item} · ₹{order.amount} · Qty {order.qty}</strong><span>{order.placed} IST · simulated</span></div></div>
+   {f.evidenceAdded&&f.selectedIssue!=='missing_item'?<div className="received-evidence"><img src={receivedPhoto(f)} alt="Same sample evidence submitted in customer chat"/><div><strong>Received sample photo</strong><span className="advisory-chip">{e.photoSignal} (advisory)</span></div></div>:<p>{f.missingSelected?'Customer selected one missing item.':'No sample photo was submitted.'}</p>}
+   <p><strong>Receipt:</strong> {f.billShared?'Shared (sample)':'Not shared'}</p><p><strong>Clarifications:</strong> {f.questions}/2</p><p className="rule-note">Rule {f.decision?.ruleNumber} · {f.decision?.reasonCode} · demo rule set v1.1</p>
+  </article>
+  <article className="detail-card advisory-card"><h3>Case summary <span>(recorded demo, advisory)</span></h3><p>Customer reported {issueLabel(f.selectedIssue).toLowerCase()} for {order.item}. {e.evidenceNote}</p><h3>Suggested action (advisory)</h3><p>Review the submitted evidence and independent records; decide with rationale. No live AI verification performed.</p><h3>Event history · Simulated IST</h3><div className="event-history">{f.events.map(ev=><div key={ev.id} style={{display:'contents'}}><span>{ev.time}</span><span>{ev.label}</span></div>)}</div>
+   <h3>Customer chat context</h3><div style={{maxHeight:230,overflowY:'auto'}}>{session.messages.map((m,i)=><p key={i}><strong>{m.role==='customer'?'Customer':m.kind==='reviewer'?'Reviewer':'Assistant'} · {m.time}: </strong>{m.text}{m.reviewer?' — '+m.reviewer.rationale:''}</p>)}</div>
+  </article>
+ </div>;
+}
+function SnapshotDetail({selected}:{selected:QueueCase}){
+ const order=Object.values(CUSTOMER_ORDERS).find(o=>o.order===selected.order);
+ return <div className="detail-grid"><article className="detail-card order-summary-card"><h3>Order summary</h3>{order?<div className="order-summary-row"><img src={ORDER_PHOTOS[order.id]} alt={order.item}/><div><strong>{order.item} · ₹{order.amount} · Qty {order.qty}</strong><span>{order.placed} IST · recorded sample</span></div></div>:<p>Recorded packaging case · Veg Thali · ₹310</p>}<p>{selected.tag} · sample queue state</p></article>
+ <article className="detail-card advisory-card"><h3>Recorded context</h3>{selected.id==='ZP-1002'?<><p>Wrong item · Unclear photo · Clarifications 2/2.</p><img src={receivedPhoto({caseId:'ZP-1002',selectedIssue:'wrong_item'} as ChatSession['flow'])} alt="Original sample received photo" style={{maxWidth:'100%',maxHeight:180,borderRadius:8}}/><p>Rule 4 · demo rule set v1.1</p><div className="event-history"><span>8:16 PM</span><span>Issue raised</span><span>8:19 PM</span><span>Evidence shared</span><span>8:21 PM</span><span>Clarification 1</span><span>8:26 PM</span><span>Clarification 2</span><span>8:29 PM</span><span>Escalated</span></div></>:<p>This snapshot has no active customer transcript. Run the customer flow to review the full context.</p>}</article></div>;
 }
