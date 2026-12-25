@@ -21,6 +21,13 @@ export function AppHeader({ activeSection, onNavigate }: AppHeaderProps): ReactN
           <span className="brand-caption">Resolution &amp; Trust · independent case study</span>
         </button>
         <nav className="primary-nav" aria-label="Primary navigation">
+          <button
+  className="nav-link"
+  type="button"
+  onClick={() => onNavigate('customer')}
+>
+  ← Customer Support
+</button>
           {sections.map((section) => (
             <button
               className={`nav-link ${activeSection === section.id ? 'nav-link-active' : ''}`}
