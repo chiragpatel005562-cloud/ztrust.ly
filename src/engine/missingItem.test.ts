@@ -31,7 +31,7 @@ describe('Pillar 1 — PDF routing matrix',()=>{
 describe('Pillar 1 — customer and human integration',()=>{
  it('mandatory quantity and seal, no photo or bill',()=>{let s=start();expect(s.flow.missingStep).toBe('item');expect(chatTransition(s,'photo')).toBe(s);s=chatTransition(s,'missing','1');expect(s.flow.missingStep).toBe('seal');expect(s.flow.decision).toBeNull();s=chatTransition(s,'missing_seal','intact');expect(s.flow.missingStep).toBe('ping');s=chatTransition(s,'missing_ping');expect(s.flow.screen).toBe('resolution');expect(missingAmount(s.flow)).toBe(180);expect(s.flow.questions).toBe(0);expect(s.flow.billShared).toBe(false);});
  it('invalid quantity cannot advance',()=>{const s=start();expect(chatTransition(s,'missing','3')).toBe(s);});
- it('broken seal bypasses ping',()=>expect(seal('ZP-1003','broken').flow.decision?.action).toBe('urgent_human'));
+ it('broken seal bypasses ping into P1 priority safety',()=>expect(seal('ZP-1003','broken').flow.safetyResult).toMatchObject({tier:'P1',path:'p1_async',concern:'seal',decision:{action:'human_review'}}));
  it('human request during ping overrides automation',()=>{const s=chatTransition(seal(),'human');expect(s.flow.screen).toBe('review');expect(chatTransition(s,'missing_ping')).toBe(s);});
  it('small green case avoids ping',()=>expect(seal('ZP-1008').flow.decision?.reasonCode).toBe('MI_GREEN'));
  it('disputed seed accepts a reviewer handoff',()=>{const s=chatTransition(seal('ZP-1009'),'missing_ping');expect(s.flow.screen).toBe('review');expect(s.flow.missingResult?.kot).toBe('denies_with_proof');});
