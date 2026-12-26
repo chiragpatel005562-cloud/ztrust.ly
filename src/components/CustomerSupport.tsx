@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { decide, DEMO_CONFIG } from '../engine/decide';
 import type { CaseState, Decision } from '../engine/decide';
+import { aiConfigured, aiEnabled, setAIAccessCode, detectLanguage, localIntent, localComplaintIssue, getAdvisory, type Language, type AdvisoryResult } from '../engine/aiAssist';
+import { tr, type UiLanguage } from '../engine/language';
+const LanguageContext=createContext<UiLanguage>('en');
+const useCopy=()=>{const lang=useContext(LanguageContext);return (text:string)=>tr(text,lang);};
 import { assessDemoEvidence, demoRefundAmount } from '../engine/demoEvidence';
 
 // Only the two synthetic reference photographs from the approved concept.
@@ -34,7 +38,7 @@ type DemoEvent = { id: string; label: string; time?: string; type: string };
 export type CustomerFlow = {
   caseId: CaseId; selectedIssue: IssueId; screen: Screen; evidenceAdded: boolean; missingSelected: boolean; billShared: boolean; reviewEvidenceRequested: boolean;
   questions: number; failures: number; confirmed: boolean; notified: boolean;
-  decision: Decision | null; events: DemoEvent[];
+  decision: Decision | null; events: DemoEvent[]; liveAdvisory?:AdvisoryResult;
 };
 export function newCustomerFlow(caseId: CaseId = 'ZP-1002'): CustomerFlow {
   return { caseId, selectedIssue:CUSTOMER_ORDERS[caseId].issue, screen:'issue', evidenceAdded:false, missingSelected:false,billShared:false,reviewEvidenceRequested:false,
@@ -53,10 +57,12 @@ export function customerEvidence(flow:CustomerFlow) {
 export function buildCustomerCase(flow: CustomerFlow, patch: Partial<CaseState> = {}): CaseState {
   const order = CUSTOMER_ORDERS[flow.caseId];
   const evidence=customerEvidence(flow);
+  const ai=flow.liveAdvisory;
+  const live=ai?.status==='valid'&&ai.advisory;
   return {issue:flow.selectedIssue,safety:flow.selectedIssue==='food_safety',humanRequested:false,
     reopened:false,appealed:false,clarificationsAsked:flow.questions,unsuccessfulClarifications:flow.failures,
-    orderValuePaise:order.amount*100,disputed:false,aiStatus:evidence.aiStatus,aiConfidence:evidence.aiConfidence,
-    photoSignal:evidence.photoSignal,policyStatus:evidence.policyStatus,orderVerified:true,
+    orderValuePaise:order.amount*100,disputed:!!(live&&live.photoSignal==='contradicts'),aiStatus:ai?.status==='unavailable'?'timeout':live?(live.photoSignal==='unclear'||live.photoSignal==='not_provided'?'low_confidence':'valid'):evidence.aiStatus,aiConfidence:live?live.confidence:evidence.aiConfidence,
+    photoSignal:live?live.photoSignal:evidence.photoSignal,policyStatus:evidence.policyStatus,orderVerified:true,
     requiredEvidenceVerified:evidence.requiredEvidenceVerified,verifiedRecord:evidence.verifiedRecord,...patch};
 }
 export function routeCustomer(flow: CustomerFlow, patch: Partial<CaseState> = {}): CustomerFlow {
@@ -146,11 +152,12 @@ function nextDemoTime(flow: CustomerFlow): string {
 }
 
 function OrderCard({ order, onHelp }: { order: DemoOrder; onHelp?: () => void }) {
+  const t=useCopy();
  return <article className={onHelp?'polish-order-list-card':'order-card polish-order-summary'}>
    <div className="polish-order-row"><img className="order-thumb" src={ORDER_PHOTOS[order.id]} alt={order.item+' (simulated image)'}/>
-    <div className="polish-order-info"><h2>{order.item}</h2><p>Qty {order.qty} · ₹{order.amount}</p><p>Order #{order.order}</p><p>{order.placed} IST · Demo order</p></div>
+    <div className="polish-order-info"><h2>{t(order.item)}</h2><p>{t("Qty")} {order.qty} · ₹{order.amount}</p><p>{t("Order")} #{order.order}</p><p>{order.placed} IST · {t("Demo order")}</p></div>
    </div>
-   {onHelp && <button type="button" className="polish-order-help" onClick={onHelp}>Get help with this order <span aria-hidden="true">›</span></button>}
+   {onHelp && <button type="button" className="polish-order-help" onClick={onHelp}>{t("Get help with this order")} <span aria-hidden="true">›</span></button>}
  </article>;
 }
 const Primary = ({children,onClick,disabled=false}:{children:ReactNode;onClick:()=>void;disabled?:boolean}) => <button type="button" className="button button-primary" disabled={disabled} onClick={onClick}>{children}</button>;
@@ -159,10 +166,10 @@ const Secondary = ({children,onClick,disabled=false}:{children:ReactNode;onClick
 export type ChatMessage = {
   role: 'customer' | 'assistant'; text: string; time: string;
   kind?: 'order' | 'photo' | 'bill' | 'item' | 'decision' | 'notification' | 'reviewer';
-  reviewer?: ReviewerRecord;
+  reviewer?: ReviewerRecord; language?:Language; literal?:boolean;
   outcome?: 'resolution' | 'denied' | 'review'; decision?: Decision;
 };
-export type ChatSession = { flow: CustomerFlow; messages: ChatMessage[] };
+export type ChatSession = { flow: CustomerFlow; messages: ChatMessage[]; replyLanguage?:Language; intakeAcknowledged?:boolean };
 export type ChatAction = 'start' | 'photo' | 'missing' | 'bill' | 'second_photo' | 'missing_confirm' | 'review_evidence' | 'review_skip' | 'skip' | 'human' | 'yes' | 'notify' | 'text';
 export function newChat(caseId: CaseId = 'ZP-1002', showOrders = true): ChatSession {
   const flow = newCustomerFlow(caseId);
@@ -187,7 +194,7 @@ function loadChat(): ChatSession {
 }
 const lastTime = (f: CustomerFlow) => f.events.at(-1)?.time ?? CUSTOMER_ORDERS[f.caseId].placed;
 function addMessage(s: ChatSession, role: ChatMessage['role'], text: string, extra: Partial<ChatMessage> = {}): ChatSession {
-  return {...s,messages:[...s.messages,{role,text,time:lastTime(s.flow),...extra}]};
+  return {...s,messages:[...s.messages,{role,text,time:lastTime(s.flow),language:s.replyLanguage,...extra}]};
 }
 export function receivedPhoto(f: CustomerFlow): string {
   // All are preloaded illustrations, not actual submitted images or evidence of fraud.
@@ -214,8 +221,9 @@ function nextAssistant(s: ChatSession): ChatSession {
   return addMessage(addMessage(s,'assistant',acknowledgement),'assistant',question);
 }
 // All transitions are local and rule-driven. Text is retained but never treated as verified evidence.
-export function chatTransition(s: ChatSession, action: ChatAction, input = ''): ChatSession {
+export function chatTransition(s: ChatSession, action: ChatAction, input = '', advisory?:AdvisoryResult, ui:UiLanguage='en'): ChatSession {
   let f=s.flow;
+  
   const active=f.screen==='evidence';
   if(action==='start') {
     if(f.screen!=='issue') return s;
@@ -225,20 +233,29 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = ''): 
   if(action==='text') {
     const text=input.trim().slice(0,500);
     if(!text || !['evidence','resolution','denied'].includes(f.screen) || f.confirmed) return s;
-    const withText=addMessage(s,'customer',text);
+    const detected=detectLanguage(text,s.replyLanguage??ui);
+    const a=advisory?.status==='valid'?advisory.advisory:undefined;
+    const lang=detected==='hi'||detected==='hinglish'?detected:a?.language??detected;
+    const intent=localIntent(text);
+    if(a) f=withEvent(f,'ai_advisory','AI advisory (unverified): '+a.summary);
+    if(advisory?.status==='unavailable') f=withEvent(f,'ai_unavailable','AI unavailable; deterministic fallback');
+    const withText=addMessage({...s,flow:f,replyLanguage:lang},'customer',text,{literal:true});
     // Explicit requests and possible safety signals take priority over the scripted path.
-    if(/\b(allerg\w*|food poisoning|unsafe|sick|vomit\w*|hospital|health concern|breathing|contaminat\w*|zeher|bimar|tabiyat)\b|एलर्जी|बीमार|ज़हर|सांस/i.test(text)) {
+    if(intent==='safety'||a?.intent==='safety'||a?.issue==='food_safety') {
       const marked=withEvent(f,'safety_flag','Possible safety concern reported');
       return nextAssistant({...withText,flow:routeCustomer(marked,{safety:true})});
     }
-    if(/\b(human|agent|executive|representative|person|insaan|insan|customer care|customer service)\b|इंसान|एजेंट|मानव/i.test(text))
+    if(intent==='human'||a?.intent==='human')
       return nextAssistant({...withText,flow:requestCustomerHuman(f)});
     if(f.screen==='denied' && /\b(appeal|disagree|review)\b/i.test(text)) return nextAssistant({...withText,flow:requestCustomerHuman(f)});
-    if(f.screen==='resolution' && /^(no|not solved|not resolved|nahi|nahin|नहीं)[.! ]*$/i.test(text)) return nextAssistant({...withText,flow:requestCustomerHuman(f)});
-    if(f.screen==='resolution' && /^(yes|solved|resolved|haan|ha|हाँ)[.! ]*$/i.test(text)) return confirmChat(withText);
+    if(f.screen==='resolution' && /^(no|not solved|not resolved|nahi|nahin|नहीं|नही)[.! ]*$/i.test(text)) return nextAssistant({...withText,flow:requestCustomerHuman(f)});
+    if(f.screen==='resolution' && /^(yes|solved|resolved|haan|ha|हाँ|हां)[.! ]*$/i.test(text)) return confirmChat(withText);
     if(active && f.questions>0) {
       const answered=withEvent(f,'clarification_reply','Customer reply recorded');
       return nextAssistant({...withText,flow:unsuccessfulAnswer(answered)});
+    }
+    if(active && !s.intakeAcknowledged && ((a?.intent==='complaint' && a.issue===f.selectedIssue && a.confidence>=DEMO_CONFIG.minConfidence)||(!a && advisory?.status!=='unavailable' && localComplaintIssue(text)===f.selectedIssue))){
+      return addMessage({...withText,intakeAcknowledged:true},'assistant',"I understand your concern. Please use the evidence option below so we can check it.");
     }
     if(active) {
       // No AI is available to infer content. Avoid repeated intake prompts by escalating unhandled text.
@@ -265,7 +282,7 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = ''): 
   if((action==='photo' || action==='missing') && !f.evidenceAdded && f.questions===0) {
     const missing=f.selectedIssue==='missing_item';
     if(missing!==(action==='missing')) return s;
-    const n=shareCustomerEvidence(missing?{...f,missingSelected:true}:f);
+    const n=shareCustomerEvidence(missing?{...f,missingSelected:true}:advisory&&advisory.status!=='demo'?withEvent({...f,liveAdvisory:advisory},'ai_photo_advisory',advisory.status==='valid'?'AI photo advisory: '+advisory.advisory?.photoSignal+' (not verification)':'AI photo check unavailable'):f);
     const shared=addMessage({...s,flow:n},'customer',missing?'Missing: '+CUSTOMER_ORDERS[f.caseId].item+' × 1':'I have shared the sample photo.',{kind:missing?'item':'photo',time:n.events.find(e=>e.type==='evidence_shared')?.time??lastTime(n)});
     return nextAssistant(shared);
   }
@@ -318,10 +335,11 @@ export type ChatPresentation = {session:ChatSession; shown:number; ready:boolean
 export function makeChatPresentation(session:ChatSession):ChatPresentation {
   return {session,shown:session.messages.length,ready:true,streamedWords:0};
 }
-const messageWords=(message:ChatMessage)=>message.text.match(/\S+\s*/g)??[];
-export function partialChatText(view:ChatPresentation):string {
+const messageText=(message:ChatMessage,ui:UiLanguage)=>message.literal?message.text:tr(message.text,message.language??ui);
+const messageWords=(message:ChatMessage,ui:UiLanguage='en')=>messageText(message,ui).match(/\S+\s*/g)??[];
+export function partialChatText(view:ChatPresentation,ui:UiLanguage='en'):string {
   const next=view.session.messages[view.shown];
-  return next && view.streamedWords>0 ? messageWords(next).slice(0,view.streamedWords).join(''):'';
+  return next && view.streamedWords>0 ? messageWords(next,ui).slice(0,view.streamedWords).join(''):'';
 }
 function restorePresentation():ChatPresentation {
   const session=loadChat();
@@ -335,23 +353,23 @@ function restorePresentation():ChatPresentation {
   } catch { /* old or unavailable storage */ }
   return makeChatPresentation(session);
 }
-export function beginChatPresentation(view:ChatPresentation,action:ChatAction,input=''):ChatPresentation {
+export function beginChatPresentation(view:ChatPresentation,action:ChatAction,input='',advisory?:AdvisoryResult,ui:UiLanguage='en'):ChatPresentation {
   // Human bypass remains reachable while visual messages are being revealed.
   if(!view.ready && action!=='human') return view;
-  const next=chatTransition(view.session,action,input);
+  const next=chatTransition(view.session,action,input,advisory,ui);
   if(next===view.session) return view;
   let shown=view.session.messages.length;
   while(shown<next.messages.length && next.messages[shown].role==='customer') shown++;
   return {session:next,shown,ready:false,streamedWords:0};
 }
 const immediateReview=(m:ChatMessage)=>m.decision?.action==='urgent_human'||m.decision?.reasonCode==='HUMAN_REQUEST';
-export function advanceChatPresentation(view:ChatPresentation):ChatPresentation {
+export function advanceChatPresentation(view:ChatPresentation,ui:UiLanguage='en'):ChatPresentation {
   if(view.ready) return view;
   const next=view.session.messages[view.shown];
   if(!next) return {...view,ready:true,streamedWords:0};
   if(next.role==='customer'||immediateReview(next)) return {...view,shown:view.shown+1,streamedWords:0};
   // Finish one whole message before allowing the next message to start.
-  const words=messageWords(next);
+  const words=messageWords(next,ui);
   const count=view.streamedWords+1;
   if(count>=words.length) return {...view,shown:view.shown+1,streamedWords:0};
   return {...view,streamedWords:count};
@@ -365,120 +383,150 @@ export function chatRevealDelay(view:ChatPresentation):number {
   return view.streamedWords>0?105:650;
 }
 function OrderChatCard({flow}:{flow:CustomerFlow}) {
+  const t=useCopy();
   const order=CUSTOMER_ORDERS[flow.caseId];
   return <div className="chat-input-order">
-    <div className="chat-input-order-label">Order selected</div>
+    <div className="chat-input-order-label">{t('Order selected')}</div>
     <div className="chat-input-order-row"><img src={ORDER_PHOTOS[order.id]} alt={order.item+' (sample)'}/><div>
-      <strong>{order.item}</strong><p>Qty {order.qty} · ₹{order.amount}</p><p>Order #{order.order}</p><p>{order.placed} IST</p>
+      <strong>{t(order.item)}</strong><p>{t("Qty")} {order.qty} · ₹{order.amount}</p><p>{t("Order")} #{order.order}</p><p>{order.placed} IST</p>
     </div></div>
-    <div className="chat-input-concern"><span>Concern</span><strong>{issueLabel(flow.selectedIssue)}</strong></div>
+    <div className="chat-input-concern"><span>{t('Concern')}</span><strong>{t(issueLabel(flow.selectedIssue))}</strong></div>
   </div>;
 }
 function ChatTyping() {
+  const t=useCopy();
   return <div className="chat-row chat-assistant" role="status" aria-label="Support assistant is preparing a demo reply"><div className="chat-bubble chat-typing"><span/><span/><span/></div></div>;
 }
 
 function ChatStreaming({text,reviewer=false}:{text:string;reviewer?:boolean}) {
-  return <div className="chat-row chat-assistant" aria-hidden="true"><div className="chat-bubble chat-streaming"><div className="chat-author">{reviewer?'Human reviewer':'Support assistant'} <span>· Demo</span></div><div className="chat-text">{text}<span className="chat-stream-cursor"/></div></div></div>;
+  const t=useCopy();
+  return <div className="chat-row chat-assistant" aria-hidden="true"><div className="chat-bubble chat-streaming"><div className="chat-author">{t(reviewer?'Human reviewer':'Support assistant')} <span>· {t('Demo')}</span></div><div className="chat-text">{text}<span className="chat-stream-cursor"/></div></div></div>;
 }
 function Bill({order}:{order:DemoOrder}) {
-  return <div className="chat-bill"><div className="chat-bill-head"><strong>ORDER RECEIPT</strong><span>SAMPLE</span></div><p>#{order.order} · {order.placed} IST</p><div className="chat-bill-line"><span>{order.item} × {order.qty}</span><b>₹{order.amount}</b></div><div className="chat-bill-line chat-bill-total"><strong>Total</strong><strong>₹{order.amount}</strong></div><small>Illustrative receipt · Not a verified bill</small></div>;
+  const t=useCopy();
+  return <div className="chat-bill"><div className="chat-bill-head"><strong>{t('ORDER RECEIPT')}</strong><span>{t('SAMPLE')}</span></div><p>#{order.order} · {order.placed} IST</p><div className="chat-bill-line"><span>{t(order.item)} × {order.qty}</span><b>₹{order.amount}</b></div><div className="chat-bill-line chat-bill-total"><strong>{t('Total')}</strong><strong>₹{order.amount}</strong></div><small>{t('Illustrative receipt · Not a verified bill')}</small></div>;
 }
 function OutcomeCard({message,flow}:{message:ChatMessage;flow:CustomerFlow}) {
+  const t=useCopy();
   const order=CUSTOMER_ORDERS[flow.caseId]; const d=message.decision;
-  if(message.outcome==='resolution') return <div className="chat-outcome chat-success"><strong>Simulated refund</strong><div className="chat-refund">₹{demoRefundAmount(order.amount,order.qty,flow.selectedIssue)}</div><p>{d?.explanation}</p><p>{customerEvidence(flow).evidenceNote}</p>{flow.selectedIssue==='missing_item'&&<small>Refund for 1 missing unit, not the whole order.</small>}<small>Policy clause {d?.clauseId} (demo) · ETA 2–3 days (assumption)</small><p><b>Was your problem solved?</b></p></div>;
-  if(message.outcome==='denied') return <div className="chat-outcome chat-denial"><strong>Refund not approved</strong><p>{d?.explanation}</p><small>Checked: verified demo order and prior refund record.</small><small>Policy clause {d?.clauseId} (demo)</small><p>A person reviews every appeal.</p></div>;
+  if(message.outcome==='resolution') return <div className="chat-outcome chat-success"><strong>{t('Simulated refund')}</strong><div className="chat-refund">₹{demoRefundAmount(order.amount,order.qty,flow.selectedIssue)}</div><p>{t(d?.explanation??"")}</p><p>{t(customerEvidence(flow).evidenceNote)}</p>{flow.selectedIssue==='missing_item'&&<small>{t('Refund for 1 missing unit, not the whole order.')}</small>}<small>{t("Policy clause")} {d?.clauseId} · {t("Refund ETA 2–3 days (demo assumption)")}</small><p><b>{t('Was your problem solved?')}</b></p></div>;
+  if(message.outcome==='denied') return <div className="chat-outcome chat-denial"><strong>{t('Refund not approved')}</strong><p>{t(d?.explanation??"")}</p><small>{t("Checked: verified demo order and prior refund record.")}</small><small>{t("Policy clause")} {d?.clauseId} · {t("Demo")}</small><p>{t('A person reviews every appeal.')}</p></div>;
   const safety=d?.action==='urgent_human';
-  return <div className="chat-outcome chat-queue"><strong>{safety?'Priority specialist review':'Review requested'}</strong><p>{d?.explanation}</p><p>{flow.evidenceAdded && flow.selectedIssue!=='missing_item'?'Your photo and messages':'Your case details and messages'} are retained locally in this demo, so you would not need to repeat them.</p><small>{safety?'Priority queue · Wait unavailable':'About '+DEMO_CONFIG.defaultWaitMinutes+' min (demo assumption)'}</small><small>Case {customerCaseRef(flow)} · Rule {d?.ruleNumber}</small>{safety&&<p>If you are in immediate danger, contact local emergency services. This demo cannot arrange emergency help.</p>}<small>No real support request has been sent.</small><details className="chat-timeline"><summary>View case timeline</summary>{flow.events.filter(e=>!['clarification_unsuccessful','clarification_reply'].includes(e.type)).map(e=><div key={e.id}><time>{e.time}</time><span>{e.label}</span></div>)}</details></div>;
+  return <div className="chat-outcome chat-queue"><strong>{t(safety?'Priority specialist review':'Review requested')}</strong><p>{t(d?.explanation??"")}</p><p>{t("Your case details and messages are retained locally in this demo, so you would not need to repeat them.")}</p><small>{safety?t("Priority queue · Wait unavailable"):t("About 20 min (demo assumption)")}</small><small>{t("Case")} {customerCaseRef(flow)} · {t("Rule")} {d?.ruleNumber}</small>{safety&&<p>{t('If you are in immediate danger, contact local emergency services. This demo cannot arrange emergency help.')}</p>}<small>{t('No real support request has been sent.')}</small><details className="chat-timeline"><summary>{t('View case timeline')}</summary>{flow.events.filter(e=>!['clarification_unsuccessful','clarification_reply'].includes(e.type)).map(e=><div key={e.id}><time>{e.time}</time><span>{t(e.label)}</span></div>)}</details></div>;
 }
 function ChatBubble({message,flow}:{message:ChatMessage;flow:CustomerFlow}) {
+  const t=useCopy(); const ui=useContext(LanguageContext);
   return <div className={'chat-row chat-'+message.role}><div className="chat-bubble">
-    {message.role==='assistant'&&<div className="chat-author">{message.kind==='reviewer'?'Human reviewer':'Support assistant'} <span>· Demo</span></div>}
-    {message.kind==='order'?<OrderChatCard flow={flow}/>:<div className="chat-text">{message.text}</div>}
-    {message.kind==='photo'&&<figure className="chat-photo"><img src={receivedPhoto(flow)} alt="Preloaded simulated food evidence"/><figcaption>Sample photo · Not live verification</figcaption></figure>}
+    {message.role==='assistant'&&<div className="chat-author">{t(message.kind==='reviewer'?'Human reviewer':'Support assistant')} <span>· {t('Demo')}</span></div>}
+    {message.kind==='order'?<OrderChatCard flow={flow}/>:<div className="chat-text">{messageText(message,ui)}</div>}
+    {message.kind==='photo'&&<figure className="chat-photo"><img src={receivedPhoto(flow)} alt="Preloaded simulated food evidence"/><figcaption>{t('Sample photo · Not live verification')}</figcaption></figure>}
     {message.kind==='bill'&&<Bill order={CUSTOMER_ORDERS[flow.caseId]}/>}
     {message.kind==='decision'&&<OutcomeCard message={message} flow={flow}/>}
     {message.kind==='reviewer'&&message.reviewer&&<div className={'chat-outcome '+(message.reviewer.action==='approve'?'chat-success':message.reviewer.action==='deny'?'chat-denial':'chat-queue')}>
-      {message.reviewer.action==='approve'&&<><strong>Simulated refund</strong><div className="chat-refund">₹{demoRefundAmount(CUSTOMER_ORDERS[flow.caseId].amount,CUSTOMER_ORDERS[flow.caseId].qty,flow.selectedIssue)}</div><small>Refund ETA 2–3 days (demo assumption)</small></>}
-      <p><strong>Reviewer rationale:</strong> {message.reviewer.rationale}</p>
-      {message.reviewer.action==='deny'&&<small>Demo clause {message.reviewer.clause} · Appeal available</small>}
-      {message.reviewer.action==='approve'&&<p><strong>Was your problem solved?</strong></p>}
+      {message.reviewer.action==='approve'&&<><strong>{t('Simulated refund')}</strong><div className="chat-refund">₹{demoRefundAmount(CUSTOMER_ORDERS[flow.caseId].amount,CUSTOMER_ORDERS[flow.caseId].qty,flow.selectedIssue)}</div><small>{t("Refund ETA 2–3 days (demo assumption)")}</small></>}
+      <p><strong>{t("Reviewer rationale:")}</strong> {message.reviewer.rationale}</p>
+      {message.reviewer.action==='deny'&&<small>{t("Policy clause")} {message.reviewer.clause} · {t("Appeal available")}</small>}
+      {message.reviewer.action==='approve'&&<p><strong>{t('Was your problem solved?')}</strong></p>}
     </div>}
-    <div className="chat-time">{message.time} {message.role==='customer'?' · Sent':''}</div>
+    <div className="chat-time">{message.time} {message.role==='customer'?' · '+t('Sent'):''}</div>
   </div></div>;
 }
-export function CustomerSupport() {
+export function CustomerSupport({language='en'}:{language?:UiLanguage}) {return <LanguageContext.Provider value={language}><CustomerSupportView language={language}/></LanguageContext.Provider>;}
+function CustomerSupportView({language}:{language:UiLanguage}) {
+  const t=useCopy();
   const [view,setView]=useState<ChatPresentation>(restorePresentation);
   const {session,shown,ready,streamedWords}=view;
   const [draft,setDraft]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [pendingText,setPendingText]=useState('');
+  const [live,setLive]=useState(aiEnabled);
+  const [lastAI,setLastAI]=useState<AdvisoryResult['status']>('demo');
+  const [code,setCode]=useState('');
+  const requestVersion=useRef(0);
+  useEffect(()=>()=>{requestVersion.current++;},[]);
   const [attachmentOpen,setAttachmentOpen]=useState(true);
   const scroll=useRef<HTMLDivElement>(null);
   const flow=session.flow; const order=CUSTOMER_ORDERS[flow.caseId];
-  const dispatch=(action:ChatAction,text?:string)=>{setAttachmentOpen(true);setView(v=>beginChatPresentation(v,action,text));};
+  const dispatch=async(action:ChatAction,text?:string)=>{
+    setAttachmentOpen(true);
+    const urgent=action==='human'||(action==='text'&&['human','safety'].includes(localIntent(text??'')));
+    if(busy&&!urgent)return;
+    const version=++requestVersion.current;
+    if(urgent){setBusy(false);setPendingText('');setView(v=>beginChatPresentation(v,action,text,undefined,language));return;}
+    if(live&&(action==='text'||action==='photo')){
+      setBusy(true);setPendingText(text??'');
+      const result=await getAdvisory({mode:action==='photo'?'photo':'text',text:text??'',issue:flow.selectedIssue,item:order.item,language:session.replyLanguage??language,...(action==='photo'?{photo:receivedPhoto(flow)}:{})});
+      if(version!==requestVersion.current)return;
+      setBusy(false);setPendingText('');setLastAI(result.status);
+      setView(v=>beginChatPresentation(v,action,text,result,language));
+    }else setView(v=>beginChatPresentation(v,action,text,undefined,language));
+  };
   const setNewSession=(s:ChatSession)=>setView(makeChatPresentation(s));
   useEffect(()=>{
     if(ready) return;
-    const timer=window.setTimeout(()=>setView(current=>current===view?advanceChatPresentation(current):current),chatRevealDelay(view));
+    const timer=window.setTimeout(()=>setView(current=>current===view?advanceChatPresentation(current,language):current),chatRevealDelay(view));
     return ()=>window.clearTimeout(timer);
-  },[view,ready]);
+  },[view,ready,language]);
   useEffect(()=>{try{sessionStorage.setItem(CUSTOMER_DEMO_KEY,JSON.stringify({...session,presentation:{shown,ready,streamedWords}}));}catch{/* optional demo persistence */}},[session,shown,ready,streamedWords]);
-  useEffect(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[shown,ready,attachmentOpen,streamedWords]);
-  const reset=()=>{setDraft('');setAttachmentOpen(true);setNewSession(newChat());};
+  useEffect(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[shown,ready,attachmentOpen,streamedWords,busy]);
+  const reset=()=>{requestVersion.current++;setBusy(false);setPendingText('');setDraft('');setAttachmentOpen(true);setNewSession(newChat());};
   if(flow.screen==='orders') return <CustomerShell title="Your orders" subtitle="Select an order to get support.">
-    <div className="polish-order-list">{Object.values(CUSTOMER_ORDERS).map(o=><OrderCard key={o.id} order={o} onHelp={()=>setNewSession(newChat(o.id,false))}/>)}</div>
+    {aiConfigured()&&<section className="chat-attachment"><strong>{t(live?"AI requested · Rules decide":"Demo replies · Live AI not connected")}</strong>{live?<Secondary onClick={()=>{setAIAccessCode("");setLive(false);}}>{t("Disable live AI")}</Secondary>:<><small>{t("Private AI demo: only use synthetic complaint text and sample photos. They are sent to the AI provider when enabled.")}</small><input type="password" autoComplete="off" value={code} onChange={e=>setCode(e.target.value)} placeholder={t("Enter private demo access code")} aria-label={t("Enter private demo access code")}/><Primary disabled={!code.trim()} onClick={()=>{setAIAccessCode(code);setCode("");setLive(aiEnabled());}}>{t("Enable live AI")}</Primary></>}</section>}<div className="polish-order-list">{Object.values(CUSTOMER_ORDERS).map(o=><OrderCard key={o.id} order={o} onHelp={()=>setNewSession(newChat(o.id,false))}/>)}</div>
   </CustomerShell>;
   if(flow.screen==='issue') return <CustomerShell title="Report an issue" subtitle="Choose what went wrong with your order." onBack={reset}
-      actions={<><Primary onClick={()=>dispatch('start')}>Continue to chat</Primary><Secondary onClick={()=>dispatch('human')}>Talk to a person</Secondary></>}>
+      actions={<><Primary onClick={()=>dispatch('start')}>{t('Continue to chat')}</Primary><Secondary onClick={()=>dispatch('human')}>{t('Talk to a person')}</Secondary></>}>
     <OrderCard order={order}/>
-    <section className="choice-section"><h2 className="section-heading">What happened?</h2><div className="choice-list">
-      {issueOptions.map(o=><button type="button" key={o.id} className={'choice-card '+(o.id==='food_safety'?'choice-warning ':'')+(flow.selectedIssue===o.id?'choice-selected':'')} aria-pressed={flow.selectedIssue===o.id} onClick={()=>setView(v=>({...v,session:{...v.session,flow:{...v.session.flow,selectedIssue:o.id}}}))}><span>{o.id==='food_safety'?'⚠ ':''}{o.label}</span><span className={'radio '+(flow.selectedIssue===o.id?'radio-selected':'')} aria-hidden="true"/></button>)}
+    <section className="choice-section"><h2 className="section-heading">{t('What happened?')}</h2><div className="choice-list">
+      {issueOptions.map(o=><button type="button" key={o.id} className={'choice-card '+(o.id==='food_safety'?'choice-warning ':'')+(flow.selectedIssue===o.id?'choice-selected':'')} aria-pressed={flow.selectedIssue===o.id} onClick={()=>setView(v=>({...v,session:{...v.session,flow:{...v.session.flow,selectedIssue:o.id}}}))}><span>{o.id==='food_safety'?'⚠ ':''}{t(o.label)}</span><span className={'radio '+(flow.selectedIssue===o.id?'radio-selected':'')} aria-hidden="true"/></button>)}
     </div></section>
   </CustomerShell>;
   const active=flow.screen==='evidence';
   const terminal=ready&&(flow.screen==='review'||flow.confirmed);
   const missing=flow.selectedIssue==='missing_item';
-  const pending=ready && active && (flow.questions===0?(missing?'missing':'photo'):flow.questions===1?'bill':missing?'missing_confirm':'second_photo');
-  const send=()=>{if(!draft.trim()||terminal||!ready)return;dispatch('text',draft);setDraft('');};
+  const pending=ready && !busy && active && (flow.questions===0?(missing?'missing':'photo'):flow.questions===1?'bill':missing?'missing_confirm':'second_photo');
+  const send=()=>{if(!draft.trim()||terminal||!ready||busy)return;dispatch('text',draft);setDraft('');};
   return <main className="customer-page chat-page">
     <header className="chat-header">
-      <button type="button" className="chat-icon-button" aria-label="Back to orders" onClick={reset}>←</button>
-      <div><h1>Support chat</h1><p>Case {customerCaseRef(flow)}</p></div>
-      <button type="button" className="chat-human-link" disabled={flow.screen==='review'} onClick={()=>dispatch('human')}>{flow.screen==='review'?(flow.reviewEvidenceRequested?'Reviewer requested evidence':'Review queued'):'Talk to a person'}</button>
+      <button type="button" className="chat-icon-button" aria-label={t("Back to orders")} onClick={reset}>←</button>
+      <div><h1>{t('Support chat')}</h1><p>{t("Case")} {customerCaseRef(flow)}</p></div>
+      <button type="button" className="chat-human-link" disabled={flow.screen==='review'} onClick={()=>dispatch('human')}>{t(flow.screen==='review'?(flow.reviewEvidenceRequested?'Reviewer requested evidence':'Review queued'):'Talk to a person')}</button>
     </header>
     <div className="chat-thread" ref={scroll} role="log" aria-label="Support conversation" aria-live="polite">
-      <div className="chat-date">Today · Simulated IST</div>
+      <div className="chat-date">{t('Today · Simulated IST')}</div>
       {session.messages.slice(0,shown).map((m,i)=><ChatBubble key={i} message={m} flow={flow}/>)}
-      {!ready && session.messages[shown]?.role==='assistant'&&(streamedWords>0?<ChatStreaming text={partialChatText(view)} reviewer={session.messages[shown]?.kind==='reviewer'}/>:<ChatTyping/>)}
+      {busy&&pendingText&&<div className="chat-row chat-customer"><div className="chat-bubble"><div className="chat-text">{pendingText}</div></div></div>}{busy&&<ChatTyping/>}
+      {!ready && session.messages[shown]?.role==='assistant'&&(streamedWords>0?<ChatStreaming text={partialChatText(view,language)} reviewer={session.messages[shown]?.kind==='reviewer'}/>:<ChatTyping/>)}
       {pending&&attachmentOpen&&<div className="chat-attachment">
-        <div className="chat-attachment-heading"><strong>{(pending==='missing'||pending==='missing_confirm')?'Missing item selected':pending==='bill'?'Sample bill selected':pending==='second_photo'?'Available sample photo':'Sample photo selected'}</strong><span>✓ Selected</span></div>
-        {pending==='bill'?<Bill order={order}/>:(pending==='missing'||pending==='missing_confirm')?<div className="chat-item"><img src={ORDER_PHOTOS[order.id]} alt=""/><div><strong>{order.item}</strong><p>1 missing · Qty ordered {order.qty}</p></div></div>:<img className="chat-preview" src={receivedPhoto(flow)} alt="Preselected sample food photo"/>}
-        {pending==='photo'&&flow.selectedIssue==='damaged_packaging'&&<p className="chat-hint">Illustrative order photo, not proof of package damage. The recorded demo incident and receipt determine eligibility.</p>}
-        {pending==='second_photo'&&<p className="chat-hint">Only the original demo photo is available; resubmitting does not verify the complaint.</p>}
-        <Primary onClick={()=>dispatch(pending)}>{pending==='bill'?'Share bill':pending==='missing'?'Share missing item':pending==='missing_confirm'?'Confirm one missing item':pending==='second_photo'?'Share available photo':'Share photo'}</Primary>
-        {pending!=='missing'&&<button className="chat-skip" type="button" onClick={()=>dispatch('skip')}>{pending==='bill'?"I don't have the bill":pending==='second_photo'?"I can't provide another photo":pending==='missing_confirm'?"I can't confirm quantity":"I can't provide a photo"}</button>}
+        <div className="chat-attachment-heading"><strong>{t((pending==='missing'||pending==='missing_confirm')?'Missing item selected':pending==='bill'?'Sample bill selected':pending==='second_photo'?'Available sample photo':'Sample photo selected')}</strong><span>{t("✓ Selected")}</span></div>
+        {pending==='bill'?<Bill order={order}/>:(pending==='missing'||pending==='missing_confirm')?<div className="chat-item"><img src={ORDER_PHOTOS[order.id]} alt=""/><div><strong>{t(order.item)}</strong><p>{t("1 missing · Qty ordered")} {order.qty}</p></div></div>:<img className="chat-preview" src={receivedPhoto(flow)} alt="Preselected sample food photo"/>}
+        {pending==='photo'&&flow.selectedIssue==='damaged_packaging'&&<p className="chat-hint">{t('Illustrative order photo, not proof of package damage. The recorded demo incident and receipt determine eligibility.')}</p>}
+        {pending==='second_photo'&&<p className="chat-hint">{t("Only the original demo photo is available; resubmitting does not verify the complaint.")}</p>}
+        <Primary onClick={()=>dispatch(pending)}>{t(pending==='bill'?'Share bill':pending==='missing'?'Share missing item':pending==='missing_confirm'?'Confirm one missing item':pending==='second_photo'?'Share available photo':'Share photo')}</Primary>
+        {pending!=='missing'&&<button className="chat-skip" type="button" onClick={()=>dispatch('skip')}>{t(pending==='bill'?"I don't have the bill":pending==='second_photo'?"I can't provide another photo":pending==='missing_confirm'?"I can't confirm quantity":"I can't provide a photo")}</button>}
       </div>}
-      {ready&&flow.screen==='resolution'&&!flow.confirmed&&<div className="chat-options"><Primary onClick={()=>dispatch('yes')}>Yes</Primary><Secondary onClick={()=>dispatch('human')}>No, talk to a person</Secondary></div>}
-      {ready&&flow.screen==='denied'&&<Primary onClick={()=>dispatch('human')}>Appeal this decision</Primary>}
-      {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&<div className="chat-attachment"><strong>Available sample receipt</strong><Bill order={order}/><Primary onClick={()=>dispatch('review_evidence')}>Share with reviewer</Primary><Secondary onClick={()=>dispatch('review_skip')}>I have no additional evidence</Secondary></div>}
-      {ready&&flow.screen==='review'&&!flow.reviewEvidenceRequested&&<div className="chat-options"><Primary disabled={flow.notified} onClick={()=>dispatch('notify')}>{flow.notified?'Demo notification saved':'Notify me'}</Primary><Secondary onClick={reset}>Back to orders</Secondary></div>}
-      {ready&&flow.confirmed&&<Secondary onClick={reset}>Back to orders</Secondary>}
+      {ready&&flow.screen==='resolution'&&!flow.confirmed&&<div className="chat-options"><Primary onClick={()=>dispatch('yes')}>{t('Yes')}</Primary><Secondary onClick={()=>dispatch('human')}>{t('No, talk to a person')}</Secondary></div>}
+      {ready&&flow.screen==='denied'&&<Primary onClick={()=>dispatch('human')}>{t('Appeal this decision')}</Primary>}
+      {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&<div className="chat-attachment"><strong>{t('Available sample receipt')}</strong><Bill order={order}/><Primary onClick={()=>dispatch('review_evidence')}>{t('Share with reviewer')}</Primary><Secondary onClick={()=>dispatch('review_skip')}>{t('I have no additional evidence')}</Secondary></div>}
+      {ready&&flow.screen==='review'&&!flow.reviewEvidenceRequested&&<div className="chat-options"><Primary disabled={flow.notified} onClick={()=>dispatch('notify')}>{t(flow.notified?'Demo notification saved':'Notify me')}</Primary><Secondary onClick={reset}>{t('Back to orders')}</Secondary></div>}
+      {ready&&flow.confirmed&&<Secondary onClick={reset}>{t('Back to orders')}</Secondary>}
     </div>
     <div className="chat-bottom">
-      {terminal?<p className="chat-terminal">{flow.confirmed?'Customer-confirmed resolution':flow.reviewEvidenceRequested?'Awaiting your evidence · Human team':'Human review queued · Demo only'}</p>:<form className="chat-composer" onSubmit={e=>{e.preventDefault();send();}}>
+      {terminal?<p className="chat-terminal">{t(flow.confirmed?'Customer-confirmed resolution':flow.reviewEvidenceRequested?'Awaiting your evidence · Human team':'Human review queued · Demo only')}</p>:<form className="chat-composer" onSubmit={e=>{e.preventDefault();send();}}>
         <button type="button" onClick={()=>setAttachmentOpen(v=>!v)} disabled={!pending} className="chat-icon-button chat-paperclip" aria-label="Show sample attachment" aria-expanded={attachmentOpen}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5 12 20.5a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4.2 4.2l-9 9a1.5 1.5 0 0 1-2.1-2.1l8-8"/></svg></button>
-        <input aria-label="Type your message" placeholder={ready?"Type your message...":"Waiting for reply..."} disabled={!ready} value={draft} maxLength={500} onChange={e=>setDraft(e.target.value)}/>
-        <button className="chat-send" type="submit" disabled={!ready||!draft.trim()} aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="m22 2-11 11"/></svg></button>
+        <input aria-label={t("Type your message...")} placeholder={t(ready&&!busy?"Type your message...":"Waiting for reply...")} disabled={!ready||busy} value={draft} maxLength={500} onChange={e=>setDraft(e.target.value)}/>
+        <button className="chat-send" type="submit" disabled={!ready||busy||!draft.trim()} aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="m22 2-11 11"/></svg></button>
       </form>}
-      <small>{ready?'Recorded demo replies · No live AI or real uploads':'Preparing recorded demo reply…'}</small>
+      <small>{t(busy?'Checking with AI…':live?(lastAI==='valid'?'Gemini advisory received · Rules decide':lastAI==='unavailable'?'AI unavailable · Safe fallback':'AI requested · Rules decide'):'Demo replies · Live AI not connected')}</small>
     </div>
   </main>;
 }
 
 function CustomerShell({children,title,subtitle,actions,onBack}:{children:ReactNode;title:string;subtitle:string;actions?:ReactNode;onBack?:()=>void}){
+  const t=useCopy();
  return <main className="customer-page polish-customer">
    <div className="polish-content">
-    {onBack&&<button type="button" className="polish-back" onClick={onBack}>← Your orders</button>}
-    <div className="customer-heading"><h1>{title}</h1><p className="page-subtitle">{subtitle}</p></div>
+    {onBack&&<button type="button" className="polish-back" onClick={onBack}>← {t("Your orders")}</button>}
+    <div className="customer-heading"><h1>{t(title)}</h1><p className="page-subtitle">{t(subtitle)}</p></div>
     {children}
    </div>
    {actions&&<div className="polish-actions">{actions}</div>}
