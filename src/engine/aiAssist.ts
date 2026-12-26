@@ -1,8 +1,10 @@
+import {classifySafetyText,isSafetyConcern,type SafetyConcern} from './safetyTriage';
+import {isWrongSignals,dietaryViolationText,type WrongSignals} from './wrongItem';
 /// <reference types="vite/client" />
 // Advisory only: the rule engine owns every outcome. No provider secrets in Vite.
 export type Language = 'en'|'hi'|'hinglish';
 export type Intent = 'human'|'safety'|'complaint'|'clarification'|'other';
-export type Advisory = {language:Language; intent:Intent; issue:'wrong_item'|'missing_item'|'damaged_packaging'|'food_safety'|'unknown'; photoSignal:'supports'|'unclear'|'contradicts'|'not_provided'; confidence:number; summary:string};
+export type Advisory = {language:Language; intent:Intent; issue:'wrong_item'|'missing_item'|'damaged_packaging'|'food_safety'|'unknown'; photoSignal:'supports'|'unclear'|'contradicts'|'not_provided'; confidence:number; summary:string; damageSeverity?:'minor'|'partial'|'severe'|'unclear'|'no_damage'; wrongSignals?:WrongSignals; safetyConcern?:SafetyConcern};
 export type AdvisoryResult = {status:'demo'|'valid'|'unavailable'; advisory?:Advisory};
 export function detectLanguage(text:string, fallback:Language='en'):Language {
   if (/[\u0900-\u097f]/u.test(text)) return 'hi';
@@ -10,6 +12,7 @@ export function detectLanguage(text:string, fallback:Language='en'):Language {
   return /[a-z]{3,}/i.test(text)?'en':fallback;
 }
 export function localIntent(text:string):Intent {
+  if(dietaryViolationText(text)||classifySafetyText(text))return 'safety';
   if (/\b(allerg\w*|food poisoning|unsafe|sick|vomit\w*|hospital|health concern|breathing|contaminat\w*|zeher|zahar|bimar|beemar|tabiyat|saans|ulti)\b|एलर्जी|बीमार|ज़हर|जहर|सांस|साँस|उल्टी|तबीयत|सुरक्षा/i.test(text)) return 'safety';
   if (/\b(human|agent|executive|representative|person|insaan|insan|customer care|customer service)\b|इंसान|इन्सान|एजेंट|मानव|प्रतिनिधि|किसी व्यक्ति/i.test(text)) return 'human';
   return 'other';
@@ -34,7 +37,7 @@ let accessCode = '';
 export function aiConfigured(){return Boolean(url);}
 export function aiEnabled(){return Boolean(url&&accessCode);}
 export function setAIAccessCode(code:string){accessCode=code.trim();}
-export async function getAdvisory(input:{mode:'text'|'photo';text:string;issue:string;item:string;language:Language;photo?:string}):Promise<AdvisoryResult>{
+export async function getAdvisory(input:{mode:'text'|'photo'|'packaging'|'wrong_item'|'safety_triage';text:string;issue:string;item:string;language:Language;photo?:string;menu?:string[];orderId?:string}):Promise<AdvisoryResult>{
   if(!url||!accessCode) return {status:'demo'};
   // Safety/person requests do not wait for network.
   if(input.mode==='text'&&['safety','human'].includes(localIntent(input.text))) return {status:'demo'};
@@ -43,6 +46,6 @@ export async function getAdvisory(input:{mode:'text'|'photo';text:string;issue:s
     const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-ZTrust-Access':accessCode,...(publicKey?{apikey:publicKey}:{})},body:JSON.stringify(input),signal:ctrl.signal});
     if(!response.ok) return {status:'unavailable'};
     const result=await response.json();
-    return validateAdvisory(result.advisory)?{status:'valid',advisory:result.advisory}:{status:'unavailable'};
+    return validateAdvisory(result.advisory)&&(input.mode!=='packaging'||['minor','partial','severe','unclear','no_damage'].includes(result.advisory.damageSeverity??''))&&(input.mode!=='wrong_item'||isWrongSignals(result.advisory.wrongSignals))&&(input.mode!=='safety_triage'||isSafetyConcern(result.advisory.safetyConcern))?{status:'valid',advisory:result.advisory}:{status:'unavailable'};
   }catch{return {status:'unavailable'};}finally{clearTimeout(timer);}
 }
