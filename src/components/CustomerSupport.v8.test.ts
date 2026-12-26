@@ -4,6 +4,7 @@ import { detectLanguage,localIntent,validateAdvisory,type Advisory } from '../en
 import {tr} from '../engine/language';
 const sample:Advisory={language:'hinglish',intent:'complaint',issue:'wrong_item',photoSignal:'supports',confidence:0.9,summary:'Sample advisory'};
 const start=()=>chatTransition(newChat('ZP-1002',false),'start');
+const liveCamera=()=>chatTransition(chatTransition(start(),'wrong_dietary','no:1'),'wrong_capture',JSON.stringify({source:'live',image:'data:image/jpeg;base64,AAAA',screen:'clear',flags:[],consent:true}));
 describe('V8 multilingual advisory',()=>{
  it('detects English, Hindi and Hinglish',()=>{expect(detectLanguage('I received a different item')).toBe('en');expect(detectLanguage('मुझे गलत खाना मिला')).toBe('hi');expect(detectLanguage('Mujhe galat item mila')).toBe('hinglish');});
  it('translates safe chat and interface copy',()=>{expect(tr('Your orders','hi')).toBe('आपके ऑर्डर');expect(tr("I'm sorry you received the wrong item.",'hinglish')).toContain('galat item');});
@@ -11,10 +12,10 @@ describe('V8 multilingual advisory',()=>{
  it('preserves exact customer text and switches language',()=>{const s=chatTransition(start(),'text','Mujhe galat item mila',{status:'valid',advisory:sample});expect(s.replyLanguage).toBe('hinglish');expect(s.messages.find(m=>m.literal)?.text).toBe('Mujhe galat item mila');expect(s.flow.screen).toBe('evidence');expect(s.flow.questions).toBe(0);});
  it('works without Gemini for Hindi complaint',()=>{const s=chatTransition(start(),'text','मुझे गलत खाना मिला');expect(s.replyLanguage).toBe('hi');expect(s.flow.screen).toBe('evidence');});
  it('AI cannot override safety or human requests',()=>{expect(chatTransition(start(),'text','मुझे उल्टी हो रही है',{status:'valid',advisory:sample}).flow.decision?.action).toBe('urgent_human');expect(chatTransition(start(),'text','mujhe insaan se baat karni hai',{status:'valid',advisory:sample}).flow.decision?.action).toBe('human_review');});
- it('AI photo cannot establish eligibility',()=>{const s=chatTransition(start(),'photo','',{status:'valid',advisory:sample});expect(buildCustomerCase(s.flow).requiredEvidenceVerified).toBe(false);expect(s.flow.decision?.action).toBe('clarify');});
- it('AI photo contradiction cannot itself deny',()=>{const s=chatTransition(start(),'photo','',{status:'valid',advisory:{...sample,photoSignal:'contradicts'}});expect(s.flow.decision?.action).toBe('human_review');});
- it('model failure remains safe and bounded',()=>{let s=chatTransition(start(),'photo','',{status:'unavailable'});expect(s.flow.questions).toBe(1);s=chatTransition(s,'skip');s=chatTransition(s,'skip');expect(s.flow.questions).toBe(2);expect(s.flow.decision?.action).toBe('human_review');});
+ it('AI photo alone cannot establish eligibility without typed OCR and vision result',()=>{const s=chatTransition(liveCamera(),'wrong_verify','',{status:'valid',advisory:sample});expect(buildCustomerCase(s.flow).requiredEvidenceVerified).toBe(false);expect(s.flow.decision?.action).toBe('human_review');});
+ it('AI photo contradiction cannot itself deny',()=>{const s=chatTransition(liveCamera(),'wrong_verify','',{status:'valid',advisory:{...sample,photoSignal:'contradicts'}});expect(s.flow.decision?.action).toBe('human_review');});
+ it('model failure remains safe and bounded in the revised dedicated flow',()=>{const s=chatTransition(liveCamera(),'wrong_verify','',{status:'unavailable'});expect(s.flow.questions).toBe(0);expect(s.flow.decision?.action).toBe('human_review');});
  it('rejects malformed model output',()=>{expect(validateAdvisory({...sample,confidence:2})).toBe(false);expect(validateAdvisory({...sample,intent:'approve'})).toBe(false);expect(validateAdvisory(sample)).toBe(true);});
  it('streams Hindi rather than English',()=>{let v=beginChatPresentation(makeChatPresentation(newChat('ZP-1002',false)),'start','',undefined,'hi');v=advanceChatPresentation(v,'hi');expect(partialChatText(v,'hi')).toContain('माफ़');});
- it('keeps missing item seeded auto resolution in demo',()=>{const s=chatTransition(chatTransition(newChat('ZP-1003',false),'start'),'missing');expect(s.flow.decision?.action).toBe('auto_resolve');});
+ it('keeps missing item seeded auto resolution in demo',()=>{let s=chatTransition(chatTransition(newChat('ZP-1003',false),'start'),'missing','1');s=chatTransition(s,'missing_seal','intact');s=chatTransition(s,'missing_ping');expect(s.flow.decision?.action).toBe('auto_resolve');});
 });
