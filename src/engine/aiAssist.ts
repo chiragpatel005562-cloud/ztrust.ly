@@ -11,10 +11,11 @@ export function detectLanguage(text:string, fallback:Language='en'):Language {
   if (/\b(mujhe|muje|mera|meri|mere|hamara|hamne|humne|aap|nahi|nahin|hai|hain|tha|thi|kya|kyun|kaise|karo|karna|chahiye|chaiye|chiye|mila|mili|galat|sahi|bhejo|bheja|khana|khane|baat|insaan|insan|tabiyat|bimar|haan|ha|nhi|wala|vali|raha|rahi|gaya|gayi|dijiye|dijie)\b/i.test(text)) return 'hinglish';
   return /[a-z]{3,}/i.test(text)?'en':fallback;
 }
+export function explicitHumanRequest(text:string):boolean {return /\b(human|agent|executive|representative|person|insaan|insan|customer care|customer service)\b|इंसान|इन्सान|एजेंट|मानव|प्रतिनिधि|किसी व्यक्ति/i.test(text);}
 export function localIntent(text:string):Intent {
   if(dietaryViolationText(text)||classifySafetyText(text))return 'safety';
   if (/\b(allerg\w*|food poisoning|unsafe|sick|vomit\w*|hospital|health concern|breathing|contaminat\w*|zeher|zahar|bimar|beemar|tabiyat|saans|ulti)\b|एलर्जी|बीमार|ज़हर|जहर|सांस|साँस|उल्टी|तबीयत|सुरक्षा/i.test(text)) return 'safety';
-  if (/\b(human|agent|executive|representative|person|insaan|insan|customer care|customer service)\b|इंसान|इन्सान|एजेंट|मानव|प्रतिनिधि|किसी व्यक्ति/i.test(text)) return 'human';
+  if (explicitHumanRequest(text)) return 'human';
   return 'other';
 }
 export function localComplaintIssue(text:string):Advisory['issue']{
