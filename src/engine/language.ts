@@ -219,3 +219,41 @@ Object.assign(copy,{
  'Only the selected paid add-ons are included.':['केवल चुने गए भुगतान किए गए ऐड-ऑन शामिल हैं।','Sirf selected paid add-ons include hain.'],
  'The selected cake add-ons are outside the low-value automatic route. A person will check the order record.':['चुने हुए ऐड-ऑन कम मूल्य वाली स्वचालित प्रक्रिया के बाहर हैं। एक व्यक्ति ऑर्डर रिकॉर्ड की जांच करेगा।','Selected cake add-ons low-value auto route ke bahar hain. Human reviewer order record check karega.'],
 });
+
+Object.assign(copy,{
+ 'Choose a demo customer':['डेमो ग्राहक चुनें'],
+ 'Six synthetic profiles · same order scenarios':['छह काल्पनिक प्रोफ़ाइल · समान ऑर्डर परिदृश्य'],
+ 'Pre-test account history; orders below are staged scenarios.':['परीक्षण से पहले का खाता इतिहास; नीचे के ऑर्डर काल्पनिक परिदृश्य हैं।'],
+ 'Loyal customer':['नियमित वफ़ादार ग्राहक'],
+ 'Regular customer':['नियमित ग्राहक'],
+ 'Mixed claim history':['मिश्रित शिकायत इतिहास'],
+ 'Higher review risk':['अधिक समीक्षा की ज़रूरत'],
+ 'Refund cap reached':['रिफंड सीमा पूरी'],
+ 'New customer':['नया ग्राहक'],
+ 'Customer history':['ग्राहक का इतिहास'],
+ 'High trust':['उच्च भरोसा'],'Medium trust':['मध्यम भरोसा'],'Low trust':['कम भरोसा'],
+ 'Demo trust score':['डेमो भरोसा स्कोर'],
+ 'Lifetime orders':['कुल ऑर्डर'],'Recent orders':['हाल के ऑर्डर'],'Recent refunds':['हाल के रिफंड'],
+ 'This month · automatic refunds':['इस महीने · स्वचालित रिफंड'],
+ 'Missing-item auto-refund limit reached':['गायब आइटम की स्वचालित रिफंड सीमा पूरी'],
+ 'Cold-start default score; no negative history assumed.':['नए ग्राहक का प्रारंभिक स्कोर; नकारात्मक इतिहास नहीं माना गया।'],
+ 'Synthetic concentrated claim history. A risk signal, not proof of fraud.':['काल्पनिक बार-बार दावों का इतिहास। यह जोखिम संकेत है, धोखाधड़ी का प्रमाण नहीं।'],
+ 'Seeded history: Paneer Tikka already refunded; other two small refunds complete the monthly allowance.':['डेमो इतिहास: पनीर टिक्का का रिफंड पहले हो चुका है; दो छोटे रिफंड से मासिक सीमा पूरी हुई।'],
+ 'Refund and support history':['रिफंड और सहायता का इतिहास'],
+ 'Automatic refund':['स्वचालित रिफंड'],'Reviewer refund':['समीक्षक द्वारा रिफंड'],
+ 'Open case':['केस खोलें'],'No new cases or refunds in this demo session.':['इस डेमो सत्र में कोई नया केस या रिफंड नहीं।'],
+ 'Synthetic testing only. Trust informs review; it does not determine guilt or block urgent safety care.':['केवल काल्पनिक परीक्षण। भरोसा समीक्षा में मदद करता है, दोष तय नहीं करता और तत्काल सुरक्षा सहायता को रोकता नहीं।'],
+ 'Order history':['ऑर्डर इतिहास'],'Resolved':['हल हुआ'],'Human review':['मानव समीक्षा'],'Refund offered':['रिफंड की पेशकश'],'In progress':['जारी'],
+ 'Of ordered quantity':['कुल ऑर्डर की मात्रा'],'Decrease quantity':['मात्रा घटाएं'],'Increase quantity':['मात्रा बढ़ाएं'],
+ 'AI connection':['AI कनेक्शन'],'Verified live AI':['सत्यापित लाइव AI'],'Not connected':['कनेक्ट नहीं है'],'Demo mode':['डेमो मोड'],
+ 'AI assists with language, text triage and consented camera analysis. Rules decide refunds.':['AI भाषा, संदेश और सहमति वाले कैमरा विश्लेषण में मदद करता है। रिफंड का फैसला नियम करते हैं।'],
+ 'Live AI endpoint is not configured. All sample workflows remain available.':['लाइव AI का एंडपॉइंट कॉन्फ़िगर नहीं है। सभी नमूना वर्कफ़्लो उपलब्ध हैं।'],
+ 'Testing AI connection…':['AI कनेक्शन की जांच…'],'Test connection & enable AI':['कनेक्शन जांचें और AI चालू करें'],
+ 'Live Gemini connection verified.':['लाइव Gemini कनेक्शन सत्यापित है।'],
+ 'Connection test failed. Check the endpoint, access code and server secrets.':['कनेक्शन जांच विफल। एंडपॉइंट, एक्सेस कोड और सर्वर सीक्रेट जांचें।'],
+});
+
+Object.assign(copy,{
+ 'Grilled Veg Sandwich':['ग्रिल्ड वेज सैंडविच'],
+ 'Veg Momos':['वेज मोमोज़'],
+});
