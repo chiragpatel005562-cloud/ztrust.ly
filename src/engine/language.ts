@@ -252,3 +252,24 @@ Object.assign(copy,{
  'Live Gemini connection verified.':['लाइव Gemini कनेक्शन सत्यापित है।'],
  'Connection test failed. Check the endpoint, access code and server secrets.':['कनेक्शन जांच विफल। एंडपॉइंट, एक्सेस कोड और सर्वर सीक्रेट जांचें।'],
 });
+
+Object.assign(copy,{
+ 'Grilled Veg Sandwich':['ग्रिल्ड वेज सैंडविच'],
+ 'Veg Momos':['वेज मोमोज़'],
+});
+
+Object.assign(copy,{
+ 'View or switch profile':['प्रोफ़ाइल देखें या बदलें'],
+ 'Customer profile':['ग्राहक प्रोफ़ाइल'],
+ 'View history or switch profile.':['इतिहास देखें या प्रोफ़ाइल बदलें।'],
+ 'Close profile':['प्रोफ़ाइल बंद करें'],
+ 'Switch profile':['प्रोफ़ाइल बदलें'],
+ 'Choose profile':['प्रोफ़ाइल चुनें'],
+ 'Trust score':['भरोसा स्कोर'],
+ 'Got it':['समझ गया'],
+ 'A review signal, not proof of fraud. Safety access is unaffected.':['समीक्षा का संकेत है, धोखाधड़ी का प्रमाण नहीं। सुरक्षा सहायता पर असर नहीं पड़ता।'],
+ 'Paneer Tikka already refunded; two other refunds complete the monthly allowance.':['पनीर टिक्का का रिफंड पहले हो चुका है; दो और रिफंड से मासिक सीमा पूरी हुई।'],
+ 'Concentrated claim history. This is a risk signal, not proof of fraud.':['बार-बार दावों का इतिहास। यह जोखिम संकेत है, धोखाधड़ी का प्रमाण नहीं।'],
+ 'No new cases or refunds in this session.':['इस सत्र में कोई नया केस या रिफंड नहीं।'],
+ 'Simulated account history; available orders are staged scenarios.':['काल्पनिक खाता इतिहास; उपलब्ध ऑर्डर परीक्षण परिदृश्य हैं।'],
+});
