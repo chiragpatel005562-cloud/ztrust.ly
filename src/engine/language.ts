@@ -252,8 +252,3 @@ Object.assign(copy,{
  'Live Gemini connection verified.':['लाइव Gemini कनेक्शन सत्यापित है।'],
  'Connection test failed. Check the endpoint, access code and server secrets.':['कनेक्शन जांच विफल। एंडपॉइंट, एक्सेस कोड और सर्वर सीक्रेट जांचें।'],
 });
-
-Object.assign(copy,{
- 'Grilled Veg Sandwich':['ग्रिल्ड वेज सैंडविच'],
- 'Veg Momos':['वेज मोमोज़'],
-});
