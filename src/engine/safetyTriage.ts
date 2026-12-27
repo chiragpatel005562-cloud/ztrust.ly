@@ -11,19 +11,21 @@ export const SAFETY_OPTIONS=[
  ['dietary','Non-veg received in a veg order'],
  ['other','Other safety concern'],
 ] as const;
-export type SafetyConcern='spoiled'|'foreign'|'mold'|'dietary'|'health'|'seal'|'other';
+export type SafetyConcern='spoiled'|'foreign'|'mold'|'dietary'|'health'|'egg_health'|'seal'|'other';
 export const SAFETY_POLICY={version:'SAFETY-v2-demo',highTrust:75,abuseThreshold:3,minAuditAccounts:3,auditRatio:.005,asyncTarget:'5–10 min',p0Target:'<30 seconds',reopenHours:24} as const;
-export const isSafetyConcern=(x:unknown):x is SafetyConcern=>['spoiled','foreign','mold','dietary','health','seal','other'].includes(String(x));
-export const safetyLabel=(x:SafetyConcern)=>SAFETY_OPTIONS.find(v=>v[0]===x)?.[1]??(x==='health'?'Health reaction, allergy or food poisoning':'Broken tamper-evident seal');
-export const isP0=(x:SafetyConcern)=>['foreign','dietary','health'].includes(x);
+export const isSafetyConcern=(x:unknown):x is SafetyConcern=>['spoiled','foreign','mold','dietary','health','egg_health','seal','other'].includes(String(x));
+export const safetyLabel=(x:SafetyConcern)=>SAFETY_OPTIONS.find(v=>v[0]===x)?.[1]??(x==='health'?'Health reaction, allergy or food poisoning':x==='egg_health'?'Eggless ordered, egg received / health reaction':'Broken tamper-evident seal');
+export const isP0=(x:SafetyConcern)=>['foreign','dietary','health','egg_health'].includes(x);
 /** Routing hints for English/Hindi/Hinglish. Explicit categories always take precedence. */
 export function classifySafetyText(text:string):SafetyConcern|null{
+ if(/\beggless\b.*\b(?:egg|anda|andaa|अंडा)\b|\b(?:egg|anda|andaa)\b.*\beggless\b|एगलेस.*अंडा|बिना अंडे.*अंडा/i.test(text))return 'egg_health';
  if(dietaryViolationText(text))return 'dietary';
  if(/\b(allerg\w*|food poisoning|sick|nausea|dizz\w*|swelling|rash|diarrh\w*|pain|vomit\w*|hospital|health reaction|breath\w*|chok\w*|zeher|zahar|bimar|beemar|tabiyat|saans|ulti|pet dard)\b|एलर्जी|बीमार|ज़हर|जहर|सांस|साँस|उल्टी|तबीयत|दर्द/i.test(text))return 'health';
  if(/\b(foreign object|insect|cockroach|hair|glass|metal|worm|plastic|keeda|kida|baal|kach|kaanch)\b|कीड़ा|कीड़े|कीट|बाल|कांच|काँच|प्लास्टिक|धातु/i.test(text))return 'foreign';
  if(/\b(broken seal|tamper\w*|seal (?:broken|open|tooti|tuti|khuli))\b|सील.*(?:टूटी|खुली)/i.test(text))return 'seal';
  if(/\b(fungus|fungal|mould|mold|funguis|faphund)\b|फफूंद|फफूँद|फंगस/i.test(text))return 'mold';
- if(/\b(stale|spoiled|rotten|foul|smell\w*|badbu|basi|baasi|sada|sadi)\b|बासी|बदबू|सड़ा|खाना खराब/i.test(text)||/\b(?:khana|food|khane)\b.*\bkharab\b/i.test(text))return 'spoiled';
+ if(/\b(?:cake|cream|food)\b.*\b(?:sour|khatta|khatti)\b|\bsour taste\b/i.test(text)&&!/sweet and sour/i.test(text))return 'spoiled';
+ if(/\b(stale|spoiled|rotten|foul|smell\w*|badbu|basi|baasi|sada|sadi)\b|बासी|बदबू|सड़ा|खाना खराब|केक.*खट्टा/i.test(text)||/\b(?:khana|food|khane)\b.*\bkharab\b/i.test(text))return 'spoiled';
  return null;
 }
 export type SafetyReport={orderId:string;account:string;kitchen:string;day:string;trust:number;independent:boolean;concern:SafetyConcern;classification:'reported'|'misclassified'|'confirmed_abuse';rationale?:string};
@@ -33,15 +35,16 @@ export const emptyOps:SafetyOps={reports:[],audits:[]};
 const KEY='ztrust.safety.ops.v10';
 export const safetyDay=(now=new Date())=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);return ['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-');};
 export function kitchenFixture(orderId:string){
+ if(['ZP-839280','ZP-839281','ZP-839282','ZP-839283'].includes(orderId))return {kitchen:'Demo Bakery',dailyOrders:200,independent:orderId!=='ZP-839282'};
  const small=['ZP-839271','ZP-839272','ZP-839273'].includes(orderId);
  return {kitchen:small?'Demo Kitchen A':'Demo Kitchen B',dailyOrders:small?200:1600,independent:orderId!=='ZP-839275'};
 }
 /** Explicitly synthetic 30-day context: two current-day trusted independent reports
  * and one older illustrative record. Not observations from any restaurant. */
 export function seedSafetyReports(kitchen:string,day:string):SafetyReport[]{
- if(kitchen!=='Demo Kitchen A')return [];
+ if(kitchen!=='Demo Kitchen A'&&kitchen!=='Demo Bakery')return [];
  const older=new Date(day+'T12:00:00Z');older.setUTCDate(older.getUTCDate()-8);
- return [1,2,3].map(n=>({orderId:'seed-safety-'+n,account:'seed-independent-'+n,kitchen,day:n===3?older.toISOString().slice(0,10):day,trust:80,independent:true,concern:'spoiled',classification:'reported'}));
+ return [1,2,3].map(n=>({orderId:(kitchen==='Demo Bakery'?'seed-bakery-':'seed-safety-')+n,account:(kitchen==='Demo Bakery'?'seed-bakery-independent-':'seed-independent-')+n,kitchen,day:n===3?older.toISOString().slice(0,10):day,trust:80,independent:true,concern:'spoiled',classification:'reported'}));
 }
 export function upsertSafetyReport(rows:SafetyReport[],report:SafetyReport):SafetyReport[]{
  // One report per order; reopened cases update context, not the audit count.
