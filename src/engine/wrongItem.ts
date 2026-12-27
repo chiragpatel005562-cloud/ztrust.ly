@@ -1,3 +1,4 @@
+import {originalOrderId} from './demoCustomers';
 import type {Decision} from './decide';
 import {missingFixture,trustScore,type RefundEntry} from './missingItem';
 import {isCapture,type CaptureEvidence} from './packagingIssue';
@@ -12,7 +13,7 @@ export function isWrongSignals(x:unknown):x is WrongSignals{
  return typeof a.labelDish==='string'&&a.labelDish.length<=100&&typeof a.labelOrderId==='string'&&(a.labelOrderId===''||/^ZP-\d{6}$/.test(a.labelOrderId))&&typeof a.visualDish==='string'&&a.visualDish.length<=100&&
  [a.ocrConfidence,a.visionConfidence].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1)&&typeof a.lookAlike==='boolean';
 }
-const catalogue=['Veg Hakka Noodles','Chicken Biryani','Paneer Wrap','Masala Dosa','Veg Biryani','Paneer Tikka','Plain Dosa','Veg Wrap','Chicken Wrap','Paneer Butter Masala','Mix Veg'] as const;
+const catalogue=['Veg Hakka Noodles','Chicken Biryani','Paneer Wrap','Grilled Veg Sandwich','Veg Momos','Masala Dosa','Veg Biryani','Paneer Tikka','Plain Dosa','Veg Wrap','Chicken Wrap','Paneer Butter Masala','Mix Veg'] as const;
 /** No real restaurant menu access. A small synthetic menu catalog, shared only as demo context. */
 export function wrongMenu(expected:string):string[]{return [...new Set([expected,...catalogue])];}
 const norm=(s:string)=>s.toLowerCase().trim().replace(/\s+/g,' ');
@@ -23,11 +24,12 @@ export function dietaryViolationText(text:string):boolean{
 }
 /** Use only synthetic fixtures in the recruiter demo. Never pass off a fixture as real OCR. */
 export function wrongFixture(orderId:string,expected:string):{capture:CaptureEvidence;vision:WrongVision}{
+ const actualId=orderId;orderId=originalOrderId(orderId);
  const unclear=['ZP-839272','ZP-839273','ZP-839275'].includes(orderId),flagged=orderId==='ZP-839277';
  const swap=orderId==='ZP-839278';
  const other=expected==='Masala Dosa'?'Plain Dosa':expected==='Paneer Wrap'?'Veg Wrap':expected==='Veg Biryani'?'Chicken Biryani':'Masala Dosa';
  return {capture:{source:'simulated',screen:flagged?'flagged':'clear',flags:flagged?['Synthetic screen-recapture flag']:[],consent:false},
- vision:{source:'simulated',labelDish:unclear?'':other,labelOrderId:swap?'ZP-839999':orderId,ocrConfidence:unclear?.53:.94,
+ vision:{source:'simulated',labelDish:unclear?'':other,labelOrderId:swap?'ZP-839999':actualId,ocrConfidence:unclear?.53:.94,
  visualDish:other,visionConfidence:unclear?.62:.92,lookAlike:unclear,summary:unclear?'Synthetic look-alike scenario; dish classification is uncertain.':swap?'Synthetic label order ID differs from selected order.':'Synthetic label and menu vision mismatch scenario.'}};
 }
 export type WrongInput={orderId:string;expected:string;orderPaise:number;orderedQty:number;affectedQty:number;dietary:boolean;capture?:CaptureEvidence;vision:WrongVision;ledger:RefundEntry[]};
