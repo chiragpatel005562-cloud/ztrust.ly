@@ -34,10 +34,17 @@ export function validateAdvisory(v:unknown):v is Advisory {
 const url = import.meta.env?.VITE_ZTRUST_AI_URL as string|undefined;
 const publicKey = import.meta.env?.VITE_ZTRUST_SUPABASE_PUBLISHABLE_KEY as string|undefined;
 let accessCode = '';
+let verifiedConnection = false;
+let connectionVersion=0;
 export function aiConfigured(){return Boolean(url);}
-export function aiEnabled(){return Boolean(url&&accessCode);}
-export function setAIAccessCode(code:string){accessCode=code.trim();}
-export async function getAdvisory(input:{mode:'text'|'photo'|'packaging'|'wrong_item'|'safety_triage';text:string;issue:string;item:string;language:Language;photo?:string;menu?:string[];orderId?:string}):Promise<AdvisoryResult>{
+export function aiEnabled(){return Boolean(url&&accessCode&&verifiedConnection);}
+export function setAIAccessCode(code:string){accessCode=code.trim();verifiedConnection=false;connectionVersion++;}
+type AdvisoryInput={mode:'text'|'photo'|'packaging'|'wrong_item'|'safety_triage';text:string;issue:string;item:string;language:Language;photo?:string;menu?:string[];orderId?:string};
+export async function getAdvisory(input:AdvisoryInput):Promise<AdvisoryResult>{
+ if(!aiEnabled())return {status:'demo'};
+ return sendAdvisory(input);
+}
+async function sendAdvisory(input:AdvisoryInput):Promise<AdvisoryResult>{
   if(!url||!accessCode) return {status:'demo'};
   // Safety/person requests do not wait for network.
   if(input.mode==='text'&&['safety','human'].includes(localIntent(input.text))) return {status:'demo'};
@@ -48,4 +55,18 @@ export async function getAdvisory(input:{mode:'text'|'photo'|'packaging'|'wrong_
     const result=await response.json();
     return validateAdvisory(result.advisory)&&(input.mode!=='packaging'||['minor','partial','severe','unclear','no_damage'].includes(result.advisory.damageSeverity??''))&&(input.mode!=='wrong_item'||isWrongSignals(result.advisory.wrongSignals))&&(input.mode!=='safety_triage'||isSafetyConcern(result.advisory.safetyConcern))?{status:'valid',advisory:result.advisory}:{status:'unavailable'};
   }catch{return {status:'unavailable'};}finally{clearTimeout(timer);}
+}
+
+/** One explicitly requested synthetic end-to-end connection probe.
+ * Valid JSON from the provider is required before the UI enables live requests.
+ * The private access code is held only in memory, never in browser storage.
+ */
+export async function verifyAIConnection(code:string):Promise<AdvisoryResult>{
+ if(!aiConfigured()||code.trim().length<24){setAIAccessCode('');return {status:'unavailable'};}
+ setAIAccessCode(code);
+ const version=connectionVersion;
+ const result=await sendAdvisory({mode:'text',text:'I received a different dish than I ordered.',issue:'wrong_item',item:'Veg Hakka Noodles',language:'en'});
+ if(version!==connectionVersion)return {status:'unavailable'};
+ if(result.status==='valid'){verifiedConnection=true;return result;}
+ setAIAccessCode('');return {status:'unavailable'};
 }
