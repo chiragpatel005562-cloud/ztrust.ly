@@ -186,3 +186,36 @@ Object.assign(copy,{
 'Refund is for the selected affected quantity.':['रिफंड चुनी हुई प्रभावित मात्रा के लिए है।'],
 'Allow AI to summarize this staged concern only. Do not include personal or medical records.':['केवल इस काल्पनिक शिकायत के AI सारांश की अनुमति दें। निजी या चिकित्सा जानकारी शामिल न करें।']
 });
+
+// Cake/Bakery dynamic entry copy; the same router and policy engines are reused.
+Object.assign(copy,{
+ 'Cake crushed, broken, melted, or smudged':['केक दब गया, टूट गया, पिघल गया या सजावट खराब है','Cake crush, toot, melt ya smudge ho gaya.'],
+ 'Cake spoiled, sour, stale, or moldy':['केक खराब, खट्टा, बासी है या फफूंद लगी है','Cake kharab, khatta, basi ya fungus laga hai.'],
+ 'Eggless ordered, egg received / health reaction':['एगलेस केक मंगाया, अंडे वाला मिला / स्वास्थ्य संबंधी प्रतिक्रिया','Eggless mangaya, egg wala mila / health reaction.'],
+ 'Missing candles, knife, message card, or add-on':['मोमबत्तियां, चाकू, संदेश कार्ड या ऐड-ऑन गायब हैं','Candles, knife, message card ya add-on missing hai.'],
+ 'Eggless Chocolate Cake':['एगलेस चॉकलेट केक'],
+ 'Eggless Red Velvet Cake':['एगलेस रेड वेलवेट केक'],
+ 'Eggless Vanilla Cake':['एगलेस वनीला केक'],
+ 'Eggless Chocolate Truffle Cake':['एगलेस चॉकलेट ट्रफल केक'],
+ 'Cake price':['केक का मूल्य'],
+ 'Paid add-ons':['भुगतान किए गए ऐड-ऑन'],
+ 'Birthday candles':['जन्मदिन की मोमबत्तियां'],
+ 'Cake knife':['केक काटने का चाकू'],
+ 'Message card':['संदेश कार्ड'],
+ 'Celebration topper':['केक सजावट टॉपर'],
+ 'Choose the missing paid add-ons':['गायब भुगतान किए गए ऐड-ऑन चुनें','Missing paid add-ons select karein.'],
+ 'Only add-ons listed in this simulated paid order can be selected. No photo or bill is needed.':['केवल डेमो ऑर्डर में भुगतान किए गए ऐड-ऑन चुनें। फ़ोटो या बिल की जरूरत नहीं है।','Sirf demo paid order ke add-ons select karein. Photo ya bill zaroori nahi hai.'],
+ 'Selected add-on value':['चुने हुए ऐड-ऑन का मूल्य'],
+ 'Select seal status':['सील की स्थिति चुनें'],
+ 'Confirm missing add-ons':['गायब ऐड-ऑन की पुष्टि करें'],
+ "I'm sorry your cake add-ons were missing.":['माफ़ कीजिए, आपके केक के ऐड-ऑन गायब थे।','Sorry, aapke cake ke add-ons missing the.'],
+ 'Choose the missing paid add-ons. No photo or bill is needed.':['गायब भुगतान किए गए ऐड-ऑन चुनें। फ़ोटो या बिल की जरूरत नहीं है।','Missing paid add-ons select karein. Photo ya bill zaroori nahi hai.'],
+ "I'm sorry your celebration cake was damaged.":['माफ़ कीजिए, आपका जश्न का केक खराब हो गया।','Sorry, aapka celebration cake damage ho gaya.'],
+ 'Please capture the cake and its box using the in-app camera. You can skip to human review.':['ऐप के कैमरे से केक और बॉक्स की फ़ोटो लें। सीधे मानव समीक्षा पर भी जा सकते हैं।','In-app camera se cake aur box ki photo lein. Seedha human review par bhi ja sakte hain.'],
+ 'Minor frosting or edge smudge':['क्रीम या किनारों पर हल्की खराबी','Minor frosting ya edges smudge.'],
+ 'Significant frosting damage or partial melt':['क्रीम को अधिक नुकसान या कुछ हिस्सा पिघला','Frosting zyada damage ya partially melt.'],
+ 'Crushed, melted, or unusable for celebration':['केक दब गया, पिघल गया या जश्न के लिए उपयोग योग्य नहीं','Cake crush, melt ya celebration ke liye unusable.'],
+ 'Your selected paid add-ons qualify for a simulated refund. The cake price is not included.':['चुने हुए भुगतान किए गए ऐड-ऑन डेमो रिफंड के पात्र हैं। केक का मूल्य शामिल नहीं है।','Selected paid add-ons demo refund ke eligible hain. Cake ka price include nahi hai.'],
+ 'Only the selected paid add-ons are included.':['केवल चुने गए भुगतान किए गए ऐड-ऑन शामिल हैं।','Sirf selected paid add-ons include hain.'],
+ 'The selected cake add-ons are outside the low-value automatic route. A person will check the order record.':['चुने हुए ऐड-ऑन कम मूल्य वाली स्वचालित प्रक्रिया के बाहर हैं। एक व्यक्ति ऑर्डर रिकॉर्ड की जांच करेगा।','Selected cake add-ons low-value auto route ke bahar hain. Human reviewer order record check karega.'],
+});
