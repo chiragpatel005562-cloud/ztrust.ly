@@ -6,6 +6,10 @@ export type Kot='confirms'|'denies_with_proof'|'timeout'|'not_requested';
 export type Fixture={account:string; tenureOrders:number; recentOrders:number; recentRefunds:number; concentratedClaims:boolean; coldStart:boolean; monthlyCount:number; monthlyPaise:number; restaurantFaultRate:number; rush:boolean; kot:Exclude<Kot,'not_requested'>; priorPaid:boolean; confirmedMissingQty?:number};
 const base:Fixture={account:'demo-neutral',tenureOrders:0,recentOrders:0,recentRefunds:0,concentratedClaims:false,coldStart:true,monthlyCount:0,monthlyPaise:0,restaurantFaultRate:0.02,rush:false,kot:'timeout',priorPaid:false};
 const fixtures:Record<string,Partial<Fixture>>={
+ 'ZP-839280':{account:'demo-cake-loyal',tenureOrders:80,recentOrders:20,recentRefunds:0,coldStart:false,kot:'confirms'},
+ 'ZP-839281':{account:'demo-cake-medium',kot:'confirms'},
+ 'ZP-839282':{account:'demo-cake-low',tenureOrders:22,recentOrders:20,recentRefunds:10,concentratedClaims:true,coldStart:false,kot:'denies_with_proof'},
+ 'ZP-839283':{account:'demo-cake-partial',kot:'confirms'},
  'ZP-839272':{account:'demo-cold',kot:'confirms',confirmedMissingQty:1,restaurantFaultRate:0.04,rush:true},
  'ZP-839271':{account:'demo-loyal',tenureOrders:80,recentOrders:20,recentRefunds:0,coldStart:false,kot:'confirms'},
  'ZP-839273':{account:'demo-timeout',kot:'timeout',rush:true},
