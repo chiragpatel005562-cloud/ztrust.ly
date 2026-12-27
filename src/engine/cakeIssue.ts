@@ -1,3 +1,4 @@
+import {originalOrderId} from './demoCustomers';
 import {evaluateMissing,missingFixture,MI_POLICY,monthKey,type MissingResult,type RefundEntry,type Seal} from './missingItem';
 import type {Severity} from './packagingIssue';
 
@@ -24,7 +25,7 @@ export const CAKE_ORDERS=[
  {id:'ZP-1013',order:'ZP-839283',item:'Eggless Chocolate Truffle Cake',amount:480,qty:1,placed:'7:46 PM',issue:'damaged_packaging',category:'cake_bakery',addons:['candles','card']},
 ] as const;
 export type CakeCaseId=typeof CAKE_ORDERS[number]['id'];
-export const cakeOrder=(orderId:string)=>CAKE_ORDERS.find(o=>o.order===orderId);
+export const cakeOrder=(orderId:string)=>CAKE_ORDERS.find(o=>o.order===originalOrderId(orderId));
 export const isCakeOrder=(order:{category?:string})=>order.category==='cake_bakery';
 export const cakeAddonRows=(orderId:string)=>CAKE_ADDONS.filter(a=>cakeOrder(orderId)?.addons.some(id=>id===a.id));
 /** An immutable paid order-record lookup. Reject unknown/unpurchased/duplicated lines. */
