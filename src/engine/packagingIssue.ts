@@ -1,3 +1,4 @@
+import {originalOrderId} from './demoCustomers';
 import type {Decision} from './decide';
 import {missingFixture,trustScore,type Seal,type RefundEntry} from './missingItem';
 export type Severity='minor'|'partial'|'severe';
@@ -15,6 +16,7 @@ export function isCapture(x:unknown):x is CaptureEvidence {
 }
 /** Synthetic scenarios linked to order records, not user assertions or actual captured images. */
 export function packagingFixture(orderId:string):{capture:CaptureEvidence;vision:PackVision}{
+ orderId=originalOrderId(orderId);
  const severity:VisionSeverity=['ZP-839271','ZP-839280'].includes(orderId)?'minor':['ZP-839273','ZP-839283'].includes(orderId)?'partial':orderId==='ZP-839278'?'unclear':'severe';
  const flagged=['ZP-839277','ZP-839282'].includes(orderId);
  return {capture:{source:'simulated',screen:flagged?'flagged':severity==='unclear'?'uncertain':'clear',flags:flagged?['Synthetic screen-recapture pattern']:severity==='unclear'?['Synthetic poor lighting']:[],consent:false},
@@ -66,4 +68,3 @@ export function inspectCameraFrames(a:Frame,b:Frame):{screen:ScreenSignal;flags:
  if(Math.abs(x.focus-y.focus)<.12&&(x.periodic>.15||x.border>.55))flags.push('Low focus variation with another signal (experimental)');
  return {screen:flags.length?'flagged':'clear',flags};
 }
-
