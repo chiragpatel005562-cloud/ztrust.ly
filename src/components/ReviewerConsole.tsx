@@ -1,13 +1,14 @@
 import {useState} from 'react';
+import {demoCustomer} from '../engine/demoCustomers';
 import {cakeAttribution,cakeRoute,cakeAddonRows,isCakeOrder} from '../engine/cakeIssue';
 import {SAFETY_POLICY} from '../engine/safetyTriage';
 import {SafetyOpsPanel} from './SafetyOpsPanel';
 import {WRONG_POLICY} from '../engine/wrongItem';
 import {PACK_POLICY} from '../engine/packagingIssue';
-import {missingFixture,loadRefunds,MI_POLICY} from '../engine/missingItem';
+import {missingFixture,trustScore,loadRefunds,MI_POLICY} from '../engine/missingItem';
 import {
-  CUSTOMER_ORDERS, ORDER_PHOTOS, OrderThumbnail, customerCaseRef, customerEvidence, issueLabel, customerIssueLabel, cakeAddonSelection, missingAmount, receivedPhoto,
-  readDemoHandoff, recordDemoReviewerDecision, recordDemoSafetyTag, recordDemoSpecialistJoin, REVIEW_DENIAL_CLAUSES,
+  CUSTOMER_ORDERS, customerOrder, ORDER_PHOTOS, OrderThumbnail, customerCaseRef, customerEvidence, issueLabel, customerIssueLabel, cakeAddonSelection, missingAmount, receivedPhoto,
+  readDemoHandoffs, recordDemoReviewerDecision, recordDemoSafetyTag, recordDemoSpecialistJoin, REVIEW_DENIAL_CLAUSES,
   type ChatSession, type ReviewerAction,
 } from './CustomerSupport';
 type QueueCase={id:string;issue:string;tag:string;wait:number;tier:number;tone:'amber'|'neutral'|'red';order:string;active?:boolean};
@@ -25,37 +26,38 @@ function activeQueue(s:ChatSession):QueueCase {
  const tag=f.screen!=='review'?'Decision recorded':f.reviewEvidenceRequested?'Awaiting customer evidence':tier===-2?'P0 · Specialist priority':tier===-1?'P1 · Safety async':tier===0?'Safety · Urgent':tier===1?'Human request':tier===2?'Reopened / appealed':rule===4?'Limit reached':'Manual verification';
  // Frozen wait values exist only for the original recorded case. New cases have no observed wait.
  const wait=customerCaseRef(f)==='ZP-1002'&&rule===4?18:0;
- return {id:customerCaseRef(f),issue:f.safetyRerouted?issueLabel(f.safetyRerouted):f.cakeConcern?'Cake · '+(cakeRoute(f.cakeConcern)?.pillar??'Review'):f.safetyResult?'Safety concern':issueLabel(f.selectedIssue),tag,wait,tier,tone:tier<=0?'amber':tier===3?'red':'neutral',order:CUSTOMER_ORDERS[f.caseId].order,active:true};
+ return {id:customerCaseRef(f),issue:(demoCustomer(f.personaId)?demoCustomer(f.personaId)?.name+' · ':'')+(f.safetyRerouted?issueLabel(f.safetyRerouted):f.cakeConcern?'Cake · '+(cakeRoute(f.cakeConcern)?.pillar??'Review'):f.safetyResult?'Safety concern':issueLabel(f.selectedIssue)),tag,wait,tier,tone:tier<=0?'amber':tier===3?'red':'neutral',order:customerOrder(f).order,active:true};
 }
 export function ReviewerConsole(){
- const [handoff,setHandoff]=useState(readDemoHandoff);
- const [selectedId,setSelectedId]=useState(()=>handoff?customerCaseRef(handoff.flow):'ZP-1002');
+ const [handoffs,setHandoffs]=useState(readDemoHandoffs);
+ const [selectedId,setSelectedId]=useState(()=>handoffs[0]?customerCaseRef(handoffs[0].flow):'ZP-1002');
+ const updateHandoff=(next:ChatSession)=>setHandoffs(rows=>rows.map(s=>customerCaseRef(s.flow)===customerCaseRef(next.flow)?next:s));
  const [decision,setDecision]=useState<ReviewerAction|null>(null);
  const [rationale,setRationale]=useState('');
  const [clause,setClause]=useState('');
  const [verified,setVerified]=useState(false);
  const [feedback,setFeedback]=useState('');
- const live=handoff?activeQueue(handoff):null;
- const queue=live?[...snapshot.filter(x=>x.id!==live.id),live].sort((a,b)=>a.tier-b.tier||b.wait-a.wait):snapshot;
+ const live=handoffs.map(activeQueue);
+ const queue=live.length?[...snapshot.filter(x=>!live.some(c=>c.id===x.id)),...live].sort((a,b)=>a.tier-b.tier||b.wait-a.wait):snapshot;
  const selected=queue.find(c=>c.id===selectedId)??queue[0];
- const current=selected.active&&handoff?handoff:null;
+ const current=selected.active?handoffs.find(s=>customerCaseRef(s.flow)===selected.id)??null:null;
  const actionable=!!current&&current.flow.screen==='review'&&!current.flow.reviewEvidenceRequested;
  const safety=!!current?.flow.safetyResult;
- const cake=!!current&&isCakeOrder(CUSTOMER_ORDERS[current.flow.caseId]);
+ const cake=!!current&&isCakeOrder(customerOrder(current.flow));
  const addonBlocked=!!current&&current.flow.cakeConcern==='addons'&&!safety&&!cakeAddonSelection(current.flow);
  const missing=!safety&&current?.flow.selectedIssue==='missing_item';
  const packaging=!safety&&current?.flow.selectedIssue==='damaged_packaging';
  const wrong=!safety&&current?.flow.selectedIssue==='wrong_item';
  const dietary=!!(wrong&&current?.flow.wrongDietary&&current.flow.decision?.action==='urgent_human');
- const wrongBlocked=!!(wrong&&current&&(!current.flow.wrongQty||missingFixture(CUSTOMER_ORDERS[current.flow.caseId].order).priorPaid||loadRefunds().some(r=>r.orderId===CUSTOMER_ORDERS[current.flow.caseId].order)||(current.flow.decision?.action==='urgent_human'&&!dietary)));
- const safetyBlocked=!!(safety&&current&&(!current.flow.safetyQty||!current.flow.safetyResult?.amountPaise||missingFixture(CUSTOMER_ORDERS[current.flow.caseId].order).priorPaid||loadRefunds().some(r=>r.orderId===CUSTOMER_ORDERS[current.flow.caseId].order)));
- const blocked=addonBlocked||safetyBlocked||wrongBlocked||!!((missing||packaging)&&current&&(current.flow.decision?.action==='urgent_human'||current.flow.seal==='broken'||(missing?!current.flow.missingQty:!current.flow.packAffectedQty||!current.flow.packSeverity||!current.flow.seal)||missingFixture(CUSTOMER_ORDERS[current.flow.caseId].order).priorPaid||loadRefunds().some(r=>r.orderId===CUSTOMER_ORDERS[current.flow.caseId].order)));
+ const wrongBlocked=!!(wrong&&current&&(!current.flow.wrongQty||missingFixture(customerOrder(current.flow).order).priorPaid||loadRefunds().some(r=>r.orderId===customerOrder(current.flow).order)||(current.flow.decision?.action==='urgent_human'&&!dietary)));
+ const safetyBlocked=!!(safety&&current&&(!current.flow.safetyQty||!current.flow.safetyResult?.amountPaise||missingFixture(customerOrder(current.flow).order).priorPaid||loadRefunds().some(r=>r.orderId===customerOrder(current.flow).order)));
+ const blocked=addonBlocked||safetyBlocked||wrongBlocked||!!((missing||packaging)&&current&&(current.flow.decision?.action==='urgent_human'||current.flow.seal==='broken'||(missing?!current.flow.missingQty:!current.flow.packAffectedQty||!current.flow.packSeverity||!current.flow.seal)||missingFixture(customerOrder(current.flow).order).priorPaid||loadRefunds().some(r=>r.orderId===customerOrder(current.flow).order)));
  const canRecord=actionable&&!(decision==='approve'&&blocked)&&!!decision&&!!rationale.trim()&&rationale.trim().length<=300&&(decision!=='deny'||!!clause&&verified)&&(!(dietary||safety||cake)||decision!=='approve'||verified);
  const select=(id:string)=>{setSelectedId(id);setDecision(null);setRationale('');setClause('');setVerified(false);setFeedback('');};
  const record=()=>{
    if(!canRecord||!decision)return;
    const next=recordDemoReviewerDecision(selected.id,{action:decision,rationale,clause:decision==='deny'?clause:null,independentRecordConfirmed:verified});
-   if(next){setHandoff(next);setFeedback('Decision recorded. Open Customer Support to see it in the same conversation.');}
+   if(next){updateHandoff(next);setFeedback('Decision recorded. Open Customer Support to see it in the same conversation.');}
    else setFeedback('Could not record the decision. Reopen the reviewer console and try again.');
  };
  return <main className="reviewer-page">
@@ -66,7 +68,7 @@ export function ReviewerConsole(){
    </aside>
    <section className="case-panel"><div className="case-panel-heading"><div><p className="eyebrow">{current?'Current case':'Recorded sample'}</p><h2>{selected.id} · {selected.issue}</h2><p>Order #{selected.order}</p></div><span className="waiting-badge">{selected.active&&selected.wait===0?'New demo case':selected.wait+' min · simulated'}</span></div>
     {current?<ActiveDetail session={current}/>:<SnapshotDetail selected={selected}/>}
-    {current?.flow.safetyResult&&<SafetyOpsPanel key={selected.id+':'+(current.flow.safetyRerouted??'safety')} session={current} orderId={CUSTOMER_ORDERS[current.flow.caseId].order} onTag={(tag,issue,reason,confirmed)=>{const next=recordDemoSafetyTag(selected.id,tag,issue,reason,confirmed);if(next){setHandoff(next);setDecision(null);setVerified(false);return true;}return false;}} onJoin={()=>{const next=recordDemoSpecialistJoin(selected.id);if(next){setHandoff(next);return true;}return false;}}/>}
+    {current?.flow.safetyResult&&<SafetyOpsPanel key={selected.id+':'+(current.flow.safetyRerouted??'safety')} session={current} orderId={customerOrder(current.flow).order} onTag={(tag,issue,reason,confirmed)=>{const next=recordDemoSafetyTag(selected.id,tag,issue,reason,confirmed);if(next){updateHandoff(next);setDecision(null);setVerified(false);return true;}return false;}} onJoin={()=>{const next=recordDemoSpecialistJoin(selected.id);if(next){updateHandoff(next);return true;}return false;}}/>}
     <article className="decision-card">
      <div className="decision-heading"><div><h3>Reviewer decision</h3><p>{actionable?'Choose an action and record the rationale.':'Only the current queued demo case can be updated.'}</p></div>{current&&!actionable&&<span className="recorded-chip">{current.flow.reviewEvidenceRequested?'Awaiting evidence':'Decision recorded'}</span>}</div>
      <div className="decision-options">{([['approve','Approve simulated refund'],['evidence','Request more evidence'],['deny','Deny with reason']] as const).map(([action,label])=><button key={action} className={'decision-option '+(decision===action?'decision-option-active':'')} type="button" disabled={!actionable||(action==='approve'&&blocked)||((dietary||safety)&&action==='evidence')} onClick={()=>{setDecision(action);setClause('');setVerified(false);}}><span className={'radio '+(decision===action?'radio-selected':'')}/>{missing&&action==='evidence'?'Request missing-item details':packaging&&action==='evidence'?'Request packaging details':wrong&&action==='evidence'?'Request wrong-item evidence':label}</button>)}</div>{blocked&&<p>Approval unavailable: a prior refund, missing quantity, or safety review must be addressed first.</p>}
@@ -82,9 +84,9 @@ export function ReviewerConsole(){
  </main>;
 }
 function ActiveDetail({session}:{session:ChatSession}){
- const f=session.flow,order=CUSTOMER_ORDERS[f.caseId],e=customerEvidence(f);
+ const f=session.flow,order=customerOrder(f),e=customerEvidence(f);
  return <div className="detail-grid">
-  <article className="detail-card order-summary-card"><h3>Order summary</h3><div className="order-summary-row"><OrderThumbnail order={order}/><div><strong>{order.item} · ₹{order.amount} · Qty {order.qty}</strong><span>{order.placed} IST · simulated</span></div></div>
+  <article className="detail-card order-summary-card"><h3>Order summary</h3>{demoCustomer(f.personaId)&&<p><strong>{demoCustomer(f.personaId)?.name}</strong> · Demo trust {trustScore(missingFixture(order.order))}/100 · {demoCustomer(f.personaId)?.label}</p>}<div className="order-summary-row"><OrderThumbnail order={order}/><div><strong>{order.item} · ₹{order.amount} · Qty {order.qty}</strong><span>{order.placed} IST · simulated</span></div></div>
    {isCakeOrder(order)&&<><p><strong>Cake / bakery SKU</strong> · cake price ₹{order.amount} (excluding add-ons)</p><p>Paid add-ons: {cakeAddonRows(order.order).map(a=>a.label+' ₹'+a.paise/100).join(', ')}</p></>}
    {f.selectedIssue==='wrong_item'?<div><h3>Received dish evidence</h3><p>Source: {f.wrongCapture?.source??'Not provided'}</p>{f.wrongCapture?.source==='live'&&<img src={f.wrongCapture.image} alt="Captured open dish and label" style={{width:'100%',maxHeight:240,objectFit:'contain'}}/>}{f.wrongCapture?.source==='simulated'&&<p>Synthetic camera scenario; no actual photo was captured.</p>}<p>Experimental screen signal: {f.wrongCapture?.screen??'Unclear'} (not authentication)</p>{f.wrongCapture?.flags.map(flag=><p key={flag}>{flag}</p>)}</div>:f.selectedIssue==='damaged_packaging'?<div><p>Capture source: {f.packCapture?.source??'Not provided'}</p>{f.packCapture?.source==='live'&&<img src={f.packCapture.image} alt="Local captured packaging evidence" style={{width:'100%',maxHeight:240,objectFit:'contain'}}/>}<p>{f.packCapture?.source==='simulated'?'Synthetic camera scenario, not a real photo.':''}</p><p>Experimental screen signal: {f.packCapture?.screen??'Unclear'} (not authentication)</p>{f.packCapture?.flags.map(flag=><p key={flag}>{flag}</p>)}</div>:f.evidenceAdded&&f.selectedIssue!=='missing_item'&&!isCakeOrder(order)?<div className="received-evidence"><img src={receivedPhoto(f)} alt="Same sample evidence submitted in customer chat"/><div><strong>Received sample photo</strong><span className="advisory-chip">{f.liveAdvisory?.status==='valid'?f.liveAdvisory.advisory?.photoSignal:f.liveAdvisory?.status==='unavailable'?'unclear':e.photoSignal} (advisory)</span></div></div>:<p>{f.cakeConcern==='addons'&&cakeAddonSelection(f)?'Selected paid add-ons: '+cakeAddonSelection(f)?.labels.join(', ')+' · ₹'+missingAmount(f)+'. No photo required.':f.missingSelected?'Customer selected '+(f.missingQty??0)+' missing unit(s). No photo required.':'No sample photo was submitted.'}</p>}
    <p><strong>Receipt:</strong> {f.safetyResult||['missing_item','damaged_packaging','wrong_item'].includes(f.selectedIssue)?'Not required':f.billShared?'Shared (sample)':'Not shared'}</p><p><strong>Clarifications:</strong> {f.questions}/2</p><p className="rule-note">Rule {f.decision?.ruleNumber} · {f.decision?.reasonCode} · {f.safetyResult?SAFETY_POLICY.version:f.selectedIssue==='missing_item'?MI_POLICY.version:f.selectedIssue==='damaged_packaging'?PACK_POLICY.version:f.selectedIssue==='wrong_item'?WRONG_POLICY.version:'demo rule set v1.1'}</p>
