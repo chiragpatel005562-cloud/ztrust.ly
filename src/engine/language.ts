@@ -273,3 +273,33 @@ Object.assign(copy,{
  'No new cases or refunds in this session.':['इस सत्र में कोई नया केस या रिफंड नहीं।'],
  'Simulated account history; available orders are staged scenarios.':['काल्पनिक खाता इतिहास; उपलब्ध ऑर्डर परीक्षण परिदृश्य हैं।'],
 });
+
+Object.assign(copy,{
+ 'Recorded sample':['दर्ज नमूना','Recorded sample'],
+ 'Use recorded sample':['दर्ज नमूना इस्तेमाल करें','Recorded sample use karein'],
+ 'Uses a fixed test signal, not live photo verification.':['यह निश्चित परीक्षण संकेत है, लाइव फ़ोटो सत्यापन नहीं।','Ye fixed test signal hai, live photo verification nahi.'],
+ 'Live AI is not connected. A real camera photo will be saved for human review; the recorded sample can test automation.':['लाइव AI कनेक्ट नहीं है। असली कैमरा फ़ोटो मानव समीक्षा के लिए रखी जाएगी; दर्ज नमूने से स्वचालित प्रक्रिया जांचें।','Live AI connected nahi hai. Real photo human review ke liye save hogi; recorded sample se automation test karein.'],
+ 'Continue without photo':['बिना फ़ोटो आगे बढ़ें','Photo ke bina continue karein'],
+ 'Recorded screen-recapture flag → human review':['दर्ज स्क्रीन-रीकैप्चर संकेत → मानव समीक्षा'],
+ 'Recorded unclear damage → human review':['दर्ज अस्पष्ट नुकसान → मानव समीक्षा'],
+ 'Recorded look-alike dishes (low confidence)':['दर्ज एक जैसे व्यंजन (कम भरोसा)'],
+ 'Recorded label / dish mismatch':['दर्ज लेबल / व्यंजन का मेल नहीं'],
+ 'Choose the damage you actually want to report. A mismatch requires review.':['वास्तविक शिकायत का नुकसान चुनें। अंतर होने पर समीक्षा होगी।','Jo damage report karna hai wahi choose karein. Mismatch par review hoga.'],
+ 'Routing reason':['रूटिंग का कारण'],
+ 'Choose the safety concern below, or describe what happened.':['नीचे सुरक्षा संबंधी समस्या चुनें या बताएं क्या हुआ।'],
+ 'Share an optional photo or continue without one.':['वैकल्पिक फ़ोटो साझा करें या बिना फ़ोटो आगे बढ़ें।'],
+ 'Select the missing item and quantity below. No photo or bill is needed.':['नीचे गायब आइटम और मात्रा चुनें। फ़ोटो या बिल ज़रूरी नहीं है।'],
+ 'Select the seal status below.':['नीचे सील की स्थिति चुनें।'],
+ 'Please wait while we check the simulated kitchen record.':['काल्पनिक किचन रिकॉर्ड की जांच होने तक प्रतीक्षा करें।'],
+ 'Use the recorded sample, open your camera, or skip to review.':['दर्ज नमूना चुनें, कैमरा खोलें या समीक्षा पर जाएं।'],
+ 'Choose the damage severity, quantity and seal status below.':['नीचे नुकसान का स्तर, मात्रा और सील की स्थिति चुनें।'],
+ 'Please wait while we check the damage details.':['नुकसान की जानकारी की जांच होने तक प्रतीक्षा करें।'],
+ 'Select the dietary safety answer below.':['नीचे शाकाहारी/मांसाहारी सुरक्षा सवाल का जवाब चुनें।'],
+ 'Please wait while we check the label and dish.':['लेबल और व्यंजन की जांच होने तक प्रतीक्षा करें।'],
+ 'Use the options below to continue.':['आगे बढ़ने के लिए नीचे दिए विकल्प चुनें।'],
+ "We couldn't confirm the details after two clarification rounds. A person will review your case.":['दो बार स्पष्ट करने के बाद भी जानकारी की पुष्टि नहीं हुई। एक व्यक्ति आपका मामला देखेगा।'],
+ 'The browser could not record this simulated refund. A person would check the payment record; no refund has been issued.':['ब्राउज़र इस काल्पनिक रिफंड को दर्ज नहीं कर सका। भुगतान रिकॉर्ड की मानव समीक्षा होगी; कोई रिफंड जारी नहीं हुआ।'],
+});
+Object.assign(copy,{
+ 'Selected missing-item value':['चुने गए गायब आइटम का मूल्य','Selected missing item ki value'],
+});
