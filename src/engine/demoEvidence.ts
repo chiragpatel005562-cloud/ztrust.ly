@@ -1,3 +1,4 @@
+import {parsePersonaOrderId} from './demoCustomers';
 import type { CaseState } from './decide.ts';
 
 /** Synthetic records for the independent demo. These are not Zomato policy or real claims. */
@@ -11,7 +12,8 @@ export const MOCK_VERIFICATION_RECORDS: readonly MockRecord[] = [
   {orderId:'ZP-839276',issue:'wrong_item',requirement:'prior_refund',evidenceNote:'Synthetic payment history confirms a refund was already recorded for this claim.'},
 ];
 export function assessDemoEvidence(orderId:string,issue:DemoIssue,evidence:DemoEvidence) {
-  const record=MOCK_VERIFICATION_RECORDS.find(r=>r.orderId===orderId && r.issue===issue);
+  const {persona,original}=parsePersonaOrderId(orderId);
+  const record=MOCK_VERIFICATION_RECORDS.find(r=>r.orderId===original && r.issue===issue && (r.requirement!=='prior_refund'||!persona||persona.id==='rohan'));
   const duplicate=record?.requirement==='prior_refund';
   const verified=record?.requirement==='photo' ? evidence.photoShared:
     record?.requirement==='missing_selection' ? evidence.missingItemSelected:
