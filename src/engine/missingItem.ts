@@ -1,4 +1,5 @@
 import type {Decision} from './decide';
+import {parsePersonaOrderId,personaAccount} from './demoCustomers';
 /** Pillar 1 V2 PDF — demo policy only. Monetary units are integer paise. */
 export const MI_POLICY={version:'MI-v2-demo',highTrust:75,mediumTrust:40,coldStart:50,lowValuePaise:15000,monthlyCount:3,monthlyPaise:30000,highValuePaise:50000,partnerTimeoutSeconds:60,reviewSla:'10–15 min',reopenHours:24} as const;
 export type Seal='intact'|'broken'|'no_seal';
@@ -19,7 +20,14 @@ const fixtures:Record<string,Partial<Fixture>>={
  'ZP-839277':{account:'demo-small',kot:'confirms'},
  'ZP-839278':{account:'demo-disputed',kot:'denies_with_proof'},
 };
-export function missingFixture(orderId:string):Fixture{return {...base,account:'demo-'+orderId,...fixtures[orderId]};}
+export function missingFixture(orderId:string):Fixture{
+ const {persona,original}=parsePersonaOrderId(orderId);
+ const recorded={...base,account:'demo-'+orderId,...fixtures[original]};
+ if(!persona)return recorded;
+ const {tenureOrders,recentOrders,recentRefunds,concentratedClaims,coldStart,monthlyCount,monthlyPaise}=persona;
+ // Account-level inputs belong to the selected persona; evidence/KOT belongs to the order template.
+ return {...recorded,account:personaAccount(persona.id),tenureOrders,recentOrders,recentRefunds,concentratedClaims,coldStart,monthlyCount,monthlyPaise,priorPaid:persona.id==='rohan'&&original==='ZP-839276'};
+}
 /** Synthetic scoring heuristic, not calibrated or a real customer reputation system. */
 export function trustScore(f:Fixture):number {
  if(f.coldStart)return MI_POLICY.coldStart;
