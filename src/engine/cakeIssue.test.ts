@@ -1,7 +1,9 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {CustomerSupport,CUSTOMER_DEMO_KEY} from '../components/CustomerSupport';
+import {CustomerSupport,CUSTOMER_DEMO_KEY,ORDER_PHOTOS,receivedPhoto} from '../components/CustomerSupport';
+import {personaOrderId} from './demoCustomers';
+import {CAKE_ORDER_PHOTOS} from './cakePhotos';
 import {ReviewerConsole} from '../components/ReviewerConsole';
 import {cakeRoute,CAKE_ROUTES,CAKE_ORDERS,isCakeOrder,cakeAddonRows,selectedCakeAddons,cakeAddonRefund,cakeAttribution} from './cakeIssue';
 import {newChat,chatTransition,customerIssueLabel,customerCaseRef,missingAmount,applyReviewerDecision,recordMissingRefund,beginChatPresentation,makeChatPresentation,CUSTOMER_ORDERS,type ChatSession,type ReviewerRecord} from '../components/CustomerSupport';
@@ -82,4 +84,34 @@ describe('Rendered customer and reviewer markup (SSR, not browser)',()=>{
  it('add-on form shows paid order lines and no mandatory photo',()=>{const html=render(select('addons','ZP-1012'));expect(html).toContain('Birthday candles');expect(html).toContain('Cake knife');expect(html).not.toContain('Celebration topper');expect(html).toContain('Confirm missing add-ons');});
  it('reviewer renders bakery audit and urgent specialist context',()=>{const html=render(select('critical'),'en',true);expect(html).toContain('Demo Bakery');expect(html).toContain('Accept specialist handoff (demo)');expect(html).toContain('dietary/health compliance alert recommended');});
  it('Hindi cake symptoms actually render',()=>{const html=render(newChat('ZP-1010',false),'hi');expect(html).toContain(tr(CAKE_ROUTES[0].label,'hi'));expect(html).toContain(tr(CAKE_ROUTES[2].label,'hi'));});
+});
+
+describe('Mixed order list and synthetic cake catalogue thumbnails',()=>{
+ it('interleaves all eight food orders and four cake orders without duplicates',()=>{
+   const ids=Object.values(CUSTOMER_ORDERS).map(o=>o.id);
+   expect(ids).toEqual(['ZP-1002','ZP-1001','ZP-1010','ZP-1003','ZP-1004','ZP-1011','ZP-1006','ZP-1007','ZP-1012','ZP-1008','ZP-1009','ZP-1013']);
+   expect(new Set(ids).size).toBe(12);
+ });
+ it('has four distinct embedded JPEG catalogue images mapped to purchased cakes',()=>{
+   const photos=Object.values(CAKE_ORDER_PHOTOS);
+   expect(new Set(photos).size).toBe(4);
+   for(const order of CAKE_ORDERS){
+     expect(ORDER_PHOTOS[order.id]).toBe(CAKE_ORDER_PHOTOS[order.id]);
+     expect(ORDER_PHOTOS[order.id]).toMatch(/^data:image\/jpeg;base64,\/9j\//);
+   }
+ });
+ it('cake catalogue reference images never become received item evidence',()=>{
+   for(const order of CAKE_ORDERS)expect(receivedPhoto(newChat(order.id,false).flow)).toBe('');
+   expect(receivedPhoto(newChat('ZP-1002',false).flow)).not.toBe('');
+ });
+ it('orders view renders mixed order thumbnails with the correct names',()=>{
+   vi.stubGlobal('sessionStorage',{getItem:(key:string)=>key===CUSTOMER_DEMO_KEY?JSON.stringify(newChat()):null,setItem:()=>{}});
+   const html=renderToStaticMarkup(createElement(CustomerSupport,{language:'en'}));
+   const positions=Object.values(CUSTOMER_ORDERS).map(o=>html.indexOf(personaOrderId(o.order,'aarav')));
+   expect(positions.every((v,i)=>v>=0&&(i===0||v>positions[i-1]))).toBe(true);
+   for(const o of CAKE_ORDERS){
+     expect(html).toContain('alt="'+o.item+' (synthetic catalogue image, not claim evidence)"');
+     expect(html).toContain(CAKE_ORDER_PHOTOS[o.id]);
+   }
+ });
 });
