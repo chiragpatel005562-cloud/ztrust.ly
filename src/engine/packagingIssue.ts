@@ -15,8 +15,8 @@ export function isCapture(x:unknown):x is CaptureEvidence {
 }
 /** Synthetic scenarios linked to order records, not user assertions or actual captured images. */
 export function packagingFixture(orderId:string):{capture:CaptureEvidence;vision:PackVision}{
- const severity:VisionSeverity=orderId==='ZP-839271'?'minor':orderId==='ZP-839273'?'partial':orderId==='ZP-839278'?'unclear':'severe';
- const flagged=orderId==='ZP-839277';
+ const severity:VisionSeverity=['ZP-839271','ZP-839280'].includes(orderId)?'minor':['ZP-839273','ZP-839283'].includes(orderId)?'partial':orderId==='ZP-839278'?'unclear':'severe';
+ const flagged=['ZP-839277','ZP-839282'].includes(orderId);
  return {capture:{source:'simulated',screen:flagged?'flagged':severity==='unclear'?'uncertain':'clear',flags:flagged?['Synthetic screen-recapture pattern']:severity==='unclear'?['Synthetic poor lighting']:[],consent:false},
  vision:{source:'simulated',severity,confidence:severity==='unclear'?0.4:0.9,supports:severity!=='unclear',summary:'Synthetic vision signal for the selected order, not a captured photograph.'}};
 }
@@ -66,3 +66,4 @@ export function inspectCameraFrames(a:Frame,b:Frame):{screen:ScreenSignal;flags:
  if(Math.abs(x.focus-y.focus)<.12&&(x.periodic>.15||x.border>.55))flags.push('Low focus variation with another signal (experimental)');
  return {screen:flags.length?'flagged':'clear',flags};
 }
+
