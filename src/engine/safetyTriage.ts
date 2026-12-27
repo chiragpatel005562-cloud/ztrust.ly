@@ -1,3 +1,4 @@
+import {originalOrderId} from './demoCustomers';
 import type {Decision} from './decide';
 import {missingFixture,trustScore,type RefundEntry} from './missingItem';
 import {isCapture,type CaptureEvidence} from './packagingIssue';
@@ -35,6 +36,7 @@ export const emptyOps:SafetyOps={reports:[],audits:[]};
 const KEY='ztrust.safety.ops.v10';
 export const safetyDay=(now=new Date())=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);return ['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-');};
 export function kitchenFixture(orderId:string){
+ orderId=originalOrderId(orderId);
  if(['ZP-839280','ZP-839281','ZP-839282','ZP-839283'].includes(orderId))return {kitchen:'Demo Bakery',dailyOrders:200,independent:orderId!=='ZP-839282'};
  const small=['ZP-839271','ZP-839272','ZP-839273'].includes(orderId);
  return {kitchen:small?'Demo Kitchen A':'Demo Kitchen B',dailyOrders:small?200:1600,independent:orderId!=='ZP-839275'};
