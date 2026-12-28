@@ -7,18 +7,11 @@ import {WRONG_POLICY} from '../engine/wrongItem';
 import {PACK_POLICY} from '../engine/packagingIssue';
 import {missingFixture,trustScore,loadRefunds,MI_POLICY} from '../engine/missingItem';
 import {
-  CUSTOMER_ORDERS, customerOrder, ORDER_PHOTOS, OrderThumbnail, customerCaseRef, customerEvidence, issueLabel, customerIssueLabel, cakeAddonSelection, missingAmount, receivedPhoto,
-  readDemoHandoffs, recordDemoReviewerDecision, recordDemoSafetyTag, recordDemoSpecialistJoin, REVIEW_DENIAL_CLAUSES,
+  customerOrder, OrderThumbnail, customerCaseRef, customerEvidence, issueLabel, customerIssueLabel, cakeAddonSelection, missingAmount, receivedPhoto,
+  readDemoHandoffs, completedDemoCaseCount, DEMO_CYCLE_LIMIT, recordDemoReviewerDecision, recordDemoSafetyTag, recordDemoSpecialistJoin, REVIEW_DENIAL_CLAUSES,
   type ChatSession, type ReviewerAction,
 } from './CustomerSupport';
 type QueueCase={id:string;issue:string;tag:string;wait:number;tier:number;tone:'amber'|'neutral'|'red';order:string;active?:boolean};
-const snapshot:QueueCase[]=[
- {id:'ZP-1001',issue:'Safety concern',tag:'Safety · Urgent',wait:42,tier:0,tone:'amber',order:'ZP-839270'},
- {id:'ZP-1003',issue:'Missing item',tag:'Human request',wait:27,tier:1,tone:'neutral',order:'ZP-839272'},
- {id:'ZP-1005',issue:'Packaging issue',tag:'Reopened',wait:12,tier:2,tone:'neutral',order:'ZP-839274'},
- {id:'ZP-1002',issue:'Wrong item',tag:'Limit reached',wait:18,tier:3,tone:'red',order:'ZP-839271'},
- {id:'ZP-1004',issue:'Packaging issue',tag:'Limit reached',wait:55,tier:3,tone:'neutral',order:'ZP-839273'},
-];
 function activeQueue(s:ChatSession):QueueCase {
  const f=s.flow;const d=f.decision;
  const rule=d?.ruleNumber;
@@ -30,7 +23,7 @@ function activeQueue(s:ChatSession):QueueCase {
 }
 export function ReviewerConsole(){
  const [handoffs,setHandoffs]=useState(readDemoHandoffs);
- const [selectedId,setSelectedId]=useState(()=>handoffs[0]?customerCaseRef(handoffs[0].flow):'ZP-1002');
+ const [selectedId,setSelectedId]=useState(()=>handoffs[0]?customerCaseRef(handoffs[0].flow):'');
  const updateHandoff=(next:ChatSession)=>setHandoffs(rows=>rows.map(s=>customerCaseRef(s.flow)===customerCaseRef(next.flow)?next:s));
  const [decision,setDecision]=useState<ReviewerAction|null>(null);
  const [rationale,setRationale]=useState('');
@@ -38,9 +31,19 @@ export function ReviewerConsole(){
  const [verified,setVerified]=useState(false);
  const [feedback,setFeedback]=useState('');
  const live=handoffs.map(activeQueue);
- const queue=live.length?[...snapshot.filter(x=>!live.some(c=>c.id===x.id)),...live].sort((a,b)=>a.tier-b.tier||b.wait-a.wait):snapshot;
+ const queue=live.sort((a,b)=>a.tier-b.tier||b.wait-a.wait);
  const selected=queue.find(c=>c.id===selectedId)??queue[0];
- const current=selected.active?handoffs.find(s=>customerCaseRef(s.flow)===selected.id)??null:null;
+ const cycleCount=Math.min(completedDemoCaseCount(),DEMO_CYCLE_LIMIT);
+ const cycleStatus=cycleCount+'/'+DEMO_CYCLE_LIMIT+' test cases'+(cycleCount===DEMO_CYCLE_LIMIT?' · Next test starts a fresh session':'');
+ // No static cases mixed into the actionable queue. After reset, zero cases is real.
+ if(!selected)return <main className="reviewer-page">
+  <div className="reviewer-intro"><div><p className="eyebrow">Human operations</p><h1>Reviewer console</h1></div><div className="demo-clock"><span className="live-dot"/> Demo · {cycleStatus}</div></div>
+  <div className="console-layout">
+   <aside className="queue-panel"><div className="queue-heading"><div><h2>Review queue</h2><p>Priority, then waiting time</p></div><span className="queue-count">0</span></div></aside>
+   <section className="case-panel"><div className="case-panel-heading"><div><h2>No cases in review</h2><p>Cases that need human review will appear here as you test Customer Support.</p></div></div></section>
+  </div>
+ </main>;
+ const current=handoffs.find(s=>customerCaseRef(s.flow)===selected.id)??null;
  const actionable=!!current&&current.flow.screen==='review'&&!current.flow.reviewEvidenceRequested;
  const safety=!!current?.flow.safetyResult;
  const cake=!!current&&isCakeOrder(customerOrder(current.flow));
@@ -61,13 +64,13 @@ export function ReviewerConsole(){
    else setFeedback('Could not record the decision. Reopen the reviewer console and try again.');
  };
  return <main className="reviewer-page">
-  <div className="reviewer-intro"><div><p className="eyebrow">Human operations</p><h1>Reviewer console</h1></div><div className="demo-clock"><span className="live-dot"/> Demo · Same browser tab</div></div>
+  <div className="reviewer-intro"><div><p className="eyebrow">Human operations</p><h1>Reviewer console</h1></div><div className="demo-clock"><span className="live-dot"/> Demo · {cycleStatus}</div></div>
   <div className="console-layout">
    <aside className="queue-panel"><div className="queue-heading"><div><h2>Review queue</h2><p>Priority, then waiting time</p></div><span className="queue-count">{queue.length}</span></div>
     <div className="queue-list">{queue.map(c=><button className={'queue-item '+(selected.id===c.id?'queue-item-selected':'')} type="button" key={c.id} onClick={()=>select(c.id)}><div className="queue-item-title"><strong>{c.id} · {c.issue}</strong><span>{c.active&&c.wait===0?'New demo case':'Waiting '+c.wait+' min'}</span></div><span className={'queue-tag queue-tag-'+c.tone}>{c.tag}</span>{c.wait>45&&<span className="queue-tag queue-tag-amber">Waiting too long</span>}<small>{c.active?'Current demo case':'Recorded sample · Read only'}</small></button>)}</div>
    </aside>
    <section className="case-panel"><div className="case-panel-heading"><div><p className="eyebrow">{current?'Current case':'Recorded sample'}</p><h2>{selected.id} · {selected.issue}</h2><p>Order #{selected.order}</p></div><span className="waiting-badge">{selected.active&&selected.wait===0?'New demo case':selected.wait+' min · simulated'}</span></div>
-    {current?<ActiveDetail session={current}/>:<SnapshotDetail selected={selected}/>}
+    {current&&<ActiveDetail session={current}/>}
     {current?.flow.safetyResult&&<SafetyOpsPanel key={selected.id+':'+(current.flow.safetyRerouted??'safety')} session={current} orderId={customerOrder(current.flow).order} onTag={(tag,issue,reason,confirmed)=>{const next=recordDemoSafetyTag(selected.id,tag,issue,reason,confirmed);if(next){updateHandoff(next);setDecision(null);setVerified(false);return true;}return false;}} onJoin={()=>{const next=recordDemoSpecialistJoin(selected.id);if(next){updateHandoff(next);return true;}return false;}}/>}
     <article className="decision-card">
      <div className="decision-heading"><div><h3>Reviewer decision</h3><p>{actionable?'Choose an action and record the rationale.':'Only the current queued demo case can be updated.'}</p></div>{current&&!actionable&&<span className="recorded-chip">{current.flow.reviewEvidenceRequested?'Awaiting evidence':'Decision recorded'}</span>}</div>
@@ -77,7 +80,7 @@ export function ReviewerConsole(){
      <div className="rationale-label"><label htmlFor="rationale">Rationale (required)</label><span>{rationale.length}/300</span></div><textarea id="rationale" disabled={!actionable} value={rationale} maxLength={300} onChange={e=>setRationale(e.target.value)} placeholder="Explain your decision using the available evidence."/>
      <button className="button button-primary decision-submit" type="button" disabled={!canRecord} onClick={record}>Record decision</button>
      {feedback&&<p role="status">{feedback}</p>}
-     {!current&&<p>Start a customer complaint, request human review, then return to this console. The original samples are read-only illustrations.</p>}
+     
     </article>
    </section>
   </div>
@@ -95,9 +98,4 @@ function ActiveDetail({session}:{session:ChatSession}){
    <h3>Customer chat context</h3><div style={{maxHeight:230,overflowY:'auto'}}>{session.messages.map((m,i)=><p key={i}><strong>{m.role==='customer'?'Customer':m.kind==='reviewer'?'Reviewer':'Assistant'} · {m.time}: </strong>{m.text}{m.reviewer?' — '+m.reviewer.rationale:''}</p>)}</div>
   </article>
  </div>;
-}
-function SnapshotDetail({selected}:{selected:QueueCase}){
- const order=Object.values(CUSTOMER_ORDERS).find(o=>o.order===selected.order);
- return <div className="detail-grid"><article className="detail-card order-summary-card"><h3>Order summary</h3>{order?<div className="order-summary-row"><img src={ORDER_PHOTOS[order.id]} alt={order.item}/><div><strong>{order.item} · ₹{order.amount} · Qty {order.qty}</strong><span>{order.placed} IST · recorded sample</span></div></div>:<p>Recorded packaging case · Veg Thali · ₹310</p>}<p>{selected.tag} · sample queue state</p></article>
- <article className="detail-card advisory-card"><h3>Recorded context</h3>{selected.id==='ZP-1002'?<><p>Wrong item · Unclear photo · Clarifications 2/2.</p><img src={receivedPhoto({caseId:'ZP-1002',selectedIssue:'wrong_item'} as ChatSession['flow'])} alt="Original sample received photo" style={{maxWidth:'100%',maxHeight:180,borderRadius:8}}/><p>Rule 4 · demo rule set v1.1</p><div className="event-history"><span>8:16 PM</span><span>Issue raised</span><span>8:19 PM</span><span>Evidence shared</span><span>8:21 PM</span><span>Clarification 1</span><span>8:26 PM</span><span>Clarification 2</span><span>8:29 PM</span><span>Escalated</span></div></>:<p>This snapshot has no active customer transcript. Run the customer flow to review the full context.</p>}</article></div>;
 }
