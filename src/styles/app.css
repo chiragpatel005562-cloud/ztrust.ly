@@ -427,3 +427,27 @@ textarea::placeholder { color: var(--color-secondary-500); }
 .quantity-stepper button:focus-visible { outline:2px solid var(--color-primary-700);outline-offset:-2px; }
 .app-shell-customer .safety-choices .choice-card { background:#fff;color:var(--color-neutral-900);border-color:var(--color-secondary-200); }
 .app-shell-customer .safety-choices .choice-card.choice-selected,.app-shell-customer .safety-choices .choice-card:hover { border-color:var(--color-primary-600);background:#fff; }
+
+
+/* ZTrust audit: consistent accessible form controls; native semantics retained. */
+.form-field { display:grid; gap:8px; color:var(--color-neutral-800); font-size:14px; font-weight:600; margin-block:12px; }
+.field-select, .chat-attachment select, .decision-card select {
+  display:block; width:100%; min-height:44px; margin-top:6px; padding:10px 38px 10px 12px;
+  border:1px solid var(--color-neutral-300); border-radius:10px; appearance:none;
+  background-color:#fff; color:var(--color-neutral-950); font:inherit; font-size:14px;
+  background-image:linear-gradient(45deg,transparent 50%,#667085 50%),linear-gradient(135deg,#667085 50%,transparent 50%);
+  background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%; background-size:5px 5px; background-repeat:no-repeat;
+}
+.field-select:disabled,.chat-attachment select:disabled,.decision-card select:disabled { background-color:var(--color-neutral-100); color:var(--color-neutral-500); cursor:not-allowed; }
+.field-select:focus-visible,.chat-attachment select:focus-visible,.decision-card select:focus-visible,
+.chat-attachment textarea:focus-visible,.decision-card textarea:focus-visible {outline:2px solid var(--color-primary-600);outline-offset:2px;}
+.chat-attachment textarea,.decision-card textarea {display:block;width:100%;min-height:72px;padding:12px;border:1px solid var(--color-neutral-300);border-radius:10px;resize:vertical;font:inherit;background:#fff;color:var(--color-neutral-950);}
+.chat-attachment input[type="checkbox"],.decision-card input[type="checkbox"] {width:18px;height:18px;accent-color:var(--color-primary-600);vertical-align:middle;cursor:pointer;}
+.decision-card label {line-height:1.5;}
+.profile-dropdown[hidden],.profile-history[hidden] {display:none !important;}
+.profile-history {border:1px solid var(--color-neutral-200);border-radius:12px;background:#fff;margin:8px 0 12px;padding:10px 12px;}
+.profile-history summary {font-size:14px;font-weight:650;cursor:pointer;color:var(--color-neutral-800);}
+.profile-history summary span {float:right;color:var(--color-neutral-500);}
+.profile-history ul {list-style:none;display:grid;gap:6px;padding:0;margin:8px 0 0;}
+.profile-history li button {display:grid;gap:3px;text-align:left;width:100%;background:var(--color-neutral-50);border:1px solid var(--color-neutral-200);border-radius:8px;padding:10px;font:inherit;color:var(--color-neutral-900);cursor:pointer;}
+.profile-history li button span {font-size:12px;color:var(--color-neutral-600);}
