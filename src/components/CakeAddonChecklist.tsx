@@ -11,7 +11,7 @@ export function CakeAddonChecklist({orderId,t,selected=[],review=false,onSubmit}
    <span><input type="checkbox" checked={ids.includes(a.id)} onChange={e=>setIds(old=>e.target.checked?[...old,a.id]:old.filter(id=>id!==a.id))}/> {t(a.label)}</span><strong>₹{a.paise/100}</strong>
   </label>)}
   <p><strong>{t('Selected add-on value')}: ₹{(result?.paise??0)/100}</strong></p>
-  {review&&<label>{t('Seal status')} <select value={seal} onChange={e=>setSeal(e.target.value as Seal)}><option value=" ">{t('Select seal status')}</option><option value="intact">{t('No, intact')}</option><option value="broken">{t('Yes, broken')}</option><option value="no_seal">{t('No seal')}</option></select></label>}
+  {review&&<label className="form-field">{t('Seal status')} <select className="field-select" value={seal} onChange={e=>setSeal(e.target.value as Seal)}><option value=" ">{t('Select seal status')}</option><option value="intact">{t('No, intact')}</option><option value="broken">{t('Yes, broken')}</option><option value="no_seal">{t('No seal')}</option></select></label>}
   <button type="button" className="button button-primary" disabled={!result||(review&&seal===' ')} onClick={()=>{if(result)onSubmit(result.ids,seal===' '?undefined:seal);}}>{t(review?'Send details':'Confirm missing add-ons')}</button>
  </section>;
 }
