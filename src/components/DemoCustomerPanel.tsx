@@ -1,9 +1,9 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {DEMO_CUSTOMERS,DEFAULT_DEMO_CUSTOMER,demoCustomer,personaOrderId,type DemoCustomerId} from '../engine/demoCustomers';
-import {missingFixture,trustScore,type RefundEntry} from '../engine/missingItem';
+import {missingFixture,trustScore} from '../engine/missingItem';
 
 export type DemoCaseHistoryRow={id:string;personaId?:DemoCustomerId;item:string;issue:string;status:string;reason:string};
-type CustomerPanelProps={selected?:DemoCustomerId;onSelect:(id:DemoCustomerId)=>void;t:(s:string)=>string;ledger:RefundEntry[];cases:DemoCaseHistoryRow[];onResume:(id:string)=>void};
+type CustomerPanelProps={selected?:DemoCustomerId;onSelect:(id:DemoCustomerId)=>void;t:(s:string)=>string};
 const scoreFor=(id:DemoCustomerId)=>trustScore(missingFixture(personaOrderId('ZP-839271',id)));
 // Synthetic AI-generated portraits, embedded locally. No external requests or real customer photos.
 export const PROFILE_PHOTOS:Record<DemoCustomerId,string>={
@@ -60,11 +60,6 @@ export function DemoCustomerPanel({selected,onSelect,t}:CustomerPanelProps){
    <Avatar id={current.id}/><strong>{current.name}</strong><Chevron up={menuOpen}/>
   </button>
   <ProfileDropdown id={pickerId} selected={current.id} t={t} onChoose={choose} hidden={!menuOpen}/>
-  <section className="profile-history" aria-label={current.name+' · '+t('Customer history')}>
-   <h3>{current.name+' · '+t('Customer history')}</h3>
-   {cases.length===0?<p>{t('No new cases or refunds in this demo session.')}</p>:<ul>{cases.map(c=><li key={c.id}><button type="button" onClick={()=>onResume(c.id)}><strong>{c.item}</strong><span>{c.issue}</span><span>{c.status}</span></button></li>)}</ul>}
-   <small>{t('Synthetic testing only. Trust informs review; it does not determine guilt or block urgent safety care.')}</small>
-  </section>
   {profile&&<dialog ref={dialog} className="profile-dialog" aria-labelledby={titleId} onCancel={e=>{e.preventDefault();dismiss();}} onClose={dismiss} onClick={e=>{if(e.target===e.currentTarget)dismiss();}}>
    <div className="profile-dialog-layout">
     <header className="profile-dialog-header">
@@ -82,3 +77,13 @@ export function DemoCustomerPanel({selected,onSelect,t}:CustomerPanelProps){
  </div>;
 }
 
+
+/** History is a separate collapsed control, never part of the compact profile popup. */
+export function CustomerCaseHistory({selected,cases,onResume,t}:{selected?:DemoCustomerId;cases:DemoCaseHistoryRow[];onResume:(id:string)=>void;t:(s:string)=>string}){
+ const current=demoCustomer(selected)??demoCustomer(DEFAULT_DEMO_CUSTOMER)!;
+ const rows=cases.filter(c=>c.personaId===current.id);
+ return <details className="profile-history" hidden={!rows.length}>
+  <summary>{current.name+' · '+t('Customer history')} <span>{rows.length}</span></summary>
+  <ul>{rows.map(c=><li key={c.id}><button type="button" onClick={()=>onResume(c.id)}><strong>{c.item}</strong><span>{t(c.issue)} · {t(c.status)}</span></button></li>)}</ul>
+ </details>;
+}
