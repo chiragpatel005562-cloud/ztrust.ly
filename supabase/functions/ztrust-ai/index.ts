@@ -62,3 +62,4 @@ Deno.serve(async(req:Request)=>{
     return res(200,{advisory});
   }catch{return res(502,{error:'Advisory unavailable'});}
 });
+// Deployment marker: no behavioral changes.

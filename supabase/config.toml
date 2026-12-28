@@ -1,0 +1,6 @@
+# Bolt-managed Supabase project configuration.
+# Adds the existing ztrust-ai edge function so it can be deployed as-is.
+
+[functions.ztrust-ai]
+entrypoint = "./functions/ztrust-ai/index.ts"
+verify_jwt = true
