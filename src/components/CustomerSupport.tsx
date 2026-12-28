@@ -7,7 +7,7 @@ const LanguageContext=createContext<UiLanguage>('en');
 const useCopy=()=>{const lang=useContext(LanguageContext);return (text:string)=>tr(text,lang);};
 import { evaluateMissing, missingFixture, loadRefunds, saveRefund, monthKey, type Seal, type Kot, type RefundEntry, type MissingResult } from '../engine/missingItem';
 import { LiveCamera } from './LiveCamera';
-import { DemoCustomerPanel } from './DemoCustomerPanel';
+import { DemoCustomerPanel, CustomerCaseHistory } from './DemoCustomerPanel';
 import { QuantityStepper } from './QuantityStepper';
 import { demoCustomer, personaOrderId, DEFAULT_DEMO_CUSTOMER, type DemoCustomerId } from '../engine/demoCustomers';
 import { CakeAddonChecklist } from './CakeAddonChecklist';
@@ -49,13 +49,10 @@ const issueOptions: { id: IssueId; label: string }[] = [
   { id:'missing_item', label:'Missing item' },
   { id:'damaged_packaging', label:'Packaging issue' },
 ];
-const caseForIssue: Record<IssueId, CaseId> = {
-  food_safety:'ZP-1001', wrong_item:'ZP-1002', missing_item:'ZP-1003', damaged_packaging:'ZP-1004',
-};
-export const issueLabel = (id: IssueId) => issueOptions.find(i => i.id === id)?.label ?? 'Issue';
+export const issueLabel = (id: CaseState['issue']) => issueOptions.find(i => i.id === id)?.label ?? 'Concern not specified';
 type DemoEvent = { id: string; label: string; time?: string; type: string };
 export type CustomerFlow = {
-  caseId: CaseId; personaId?:DemoCustomerId; attempt?:number; selectedIssue: IssueId; screen: Screen; evidenceAdded: boolean; missingSelected: boolean; billShared: boolean; reviewEvidenceRequested: boolean;
+  caseId: CaseId; personaId?:DemoCustomerId; attempt?:number; selectedIssue: CaseState['issue']; screen: Screen; evidenceAdded: boolean; missingSelected: boolean; billShared: boolean; reviewEvidenceRequested: boolean;
   questions: number; failures: number; confirmed: boolean; notified: boolean;
   decision: Decision | null; events: DemoEvent[]; liveAdvisory?:AdvisoryResult; missingStep?:'item'|'seal'|'ping'|'done'; missingQty?:number; seal?:Seal; missingResult?:MissingResult; resolvedAt?:number; packStep?:'camera'|'details'|'verify'|'done'; packCapture?:CaptureEvidence; packSeverity?:Severity; packAffectedQty?:number; packResult?:PackagingResult; wrongStep?:'dietary'|'camera'|'verify'|'done'; wrongCapture?:CaptureEvidence; wrongQty?:number; wrongDietary?:boolean; wrongResult?:WrongResult; safetyStep?:'intake'|'photo'|'done'; safetyConcern?:SafetyConcern; safetyQty?:number; safetyNote?:string; safetyCapture?:CaptureEvidence; safetyResult?:SafetyResult; safetyRerouted?:Exclude<IssueId,'food_safety'>; safetyTag?:'misclassified'|'confirmed_abuse'; safetyCallback?:boolean; safetyJoined?:boolean; cakeConcern?:CakeRouteId; cakeAddons?:CakeAddonId[];
 };
@@ -80,6 +77,7 @@ export function customerEvidence(flow:CustomerFlow) {
   if(flow.selectedIssue==='missing_item')return {policyStatus:'unclear' as const,requiredEvidenceVerified:false,verifiedRecord:'none' as const,photoSignal:'not_provided' as const,aiStatus:'not_needed' as const,aiConfidence:null,evidenceNote:flow.missingResult?.reason??'Photo-less missing-item verification; no photo or paper bill required.'};
   if(flow.selectedIssue==='damaged_packaging')return {policyStatus:'unclear' as const,requiredEvidenceVerified:false,verifiedRecord:'none' as const,photoSignal:'not_provided' as const,aiStatus:'not_needed' as const,aiConfidence:null,evidenceNote:flow.packResult?.decision.explanation??'Packaging verification: live camera or human review.'};
   if(flow.selectedIssue==='wrong_item')return {policyStatus:'unclear' as const,requiredEvidenceVerified:false,verifiedRecord:'none' as const,photoSignal:'not_provided' as const,aiStatus:'not_needed' as const,aiConfidence:null,evidenceNote:flow.wrongResult?.decision.explanation??'Wrong-item verification: dietary check, guided camera, label and menu comparison.'};
+  if(flow.selectedIssue==='unknown')return {policyStatus:'unclear' as const,requiredEvidenceVerified:false,verifiedRecord:'none' as const,photoSignal:'not_provided' as const,aiStatus:'not_needed' as const,aiConfidence:null,evidenceNote:'Customer has not selected a concern. Human review is available; no refund eligibility inferred.'};
   return assessDemoEvidence(order.order,flow.selectedIssue,{photoShared:flow.evidenceAdded,
     missingItemSelected:false,billShared:flow.billShared});
 }
@@ -213,11 +211,15 @@ export type ChatMessage = {
   reviewer?: ReviewerRecord; language?:Language; literal?:boolean; evidenceImage?:string;
   outcome?: 'resolution' | 'denied' | 'review'; decision?: Decision;
 };
-export type ChatSession = { flow: CustomerFlow; messages: ChatMessage[]; replyLanguage?:Language; intakeAcknowledged?:boolean; intakeUnclearCount?:number };
-export type ChatAction = 'start' | 'cake_select' | 'cake_addons' | 'review_cake_addons' | 'safety_choose' | 'safety_other' | 'safety_capture' | 'safety_simulate' | 'safety_skip' | 'safety_note' | 'safety_callback' | 'safety_advisory' | 'wrong_dietary' | 'wrong_capture' | 'wrong_simulate' | 'wrong_skip' | 'wrong_verify' | 'review_wrong_capture' | 'review_wrong_simulate' | 'review_wrong_skip' | 'pack_capture' | 'pack_simulate' | 'pack_skip' | 'pack_details' | 'pack_verify' | 'review_pack_details' | 'photo' | 'missing' | 'missing_seal' | 'missing_ping' | 'review_missing_details' | 'bill' | 'second_photo' | 'missing_confirm' | 'review_evidence' | 'review_skip' | 'skip' | 'human' | 'yes' | 'notify' | 'text';
+export type ChatSession = { flow: CustomerFlow; messages: ChatMessage[]; replyLanguage?:Language; intakeAcknowledged?:boolean; intakeUnclearCount?:number; issueSelectedExplicitly?:boolean };
+export type ChatAction = 'start' | 'cake_select' | 'cake_addons' | 'review_cake_addons' | 'safety_choose' | 'safety_other' | 'safety_capture' | 'safety_simulate' | 'safety_skip' | 'safety_note' | 'safety_callback' | 'safety_advisory' | 'wrong_dietary' | 'wrong_capture' | 'wrong_simulate' | 'wrong_skip' | 'wrong_verify' | 'review_wrong_capture' | 'review_wrong_simulate' | 'review_wrong_skip' | 'pack_capture' | 'pack_simulate' | 'pack_skip' | 'pack_details' | 'pack_verify' | 'review_pack_details' | 'photo' | 'missing' | 'missing_seal' | 'missing_ping' | 'review_missing_details' | 'bill' | 'second_photo' | 'missing_confirm' | 'review_evidence' | 'review_skip' | 'skip' | 'review_note' | 'human' | 'yes' | 'notify' | 'text';
 export function newChat(caseId: CaseId = 'ZP-1002', showOrders = true,personaId?:DemoCustomerId,attempt=1): ChatSession {
   const flow = newCustomerFlow(caseId,personaId,attempt);
   return {flow: {...flow, screen:showOrders?'orders':'issue'}, messages:[]};
+}
+export function newUnselectedChat(caseId:CaseId,showOrders:boolean,personaId?:DemoCustomerId,attempt=1):ChatSession {
+ const s=newChat(caseId,showOrders,personaId,attempt);
+ return {...s,flow:{...s.flow,selectedIssue:'unknown'}};
 }
 function loadChat(): ChatSession {
   try {
@@ -225,19 +227,19 @@ function loadChat(): ChatSession {
     if(raw) {
       const state = JSON.parse(raw) as ChatSession;
       const f = state.flow;
-      if(f && Object.hasOwn(CUSTOMER_ORDERS, f.caseId) && (!f.personaId||!!demoCustomer(f.personaId)) && issueOptions.some(i=>i.id===f.selectedIssue)
+      if(f && Object.hasOwn(CUSTOMER_ORDERS, f.caseId) && (!f.personaId||!!demoCustomer(f.personaId)) && (f.selectedIssue==='unknown'||issueOptions.some(i=>i.id===f.selectedIssue))
         && ['orders','issue','evidence','resolution','denied','review'].includes(f.screen)
         && Array.isArray(f.events) && Array.isArray(state.messages)
         && Number.isInteger(f.questions) && f.questions>=0 && f.questions<=DEMO_CONFIG.maxClarifications) {
-          if(isCakeOrder(customerOrder(f))&&f.cakeConcern&&!cakeRoute(f.cakeConcern))return newChat(f.caseId,false,f.personaId,f.attempt);
-           if(f.screen==='evidence'&&((f.selectedIssue==='missing_item'&&!f.missingStep)||(f.selectedIssue==='damaged_packaging'&&!f.packStep)||(f.selectedIssue==='wrong_item'&&!f.wrongStep)||(f.selectedIssue==='food_safety'&&!f.safetyStep)))return newChat(f.caseId,false,f.personaId,f.attempt);
-          if(f.screen==='orders'&&!f.personaId)return newChat(f.caseId,true,DEFAULT_DEMO_CUSTOMER);
+          if(isCakeOrder(customerOrder(f))&&f.cakeConcern&&!cakeRoute(f.cakeConcern))return newUnselectedChat(f.caseId,false,f.personaId,f.attempt);
+           if(f.screen==='evidence'&&((f.selectedIssue==='missing_item'&&!f.missingStep)||(f.selectedIssue==='damaged_packaging'&&!f.packStep)||(f.selectedIssue==='wrong_item'&&!f.wrongStep)||(f.selectedIssue==='food_safety'&&!f.safetyStep)))return newUnselectedChat(f.caseId,false,f.personaId,f.attempt);
+          if(f.screen==='orders'&&!f.personaId)return newUnselectedChat(f.caseId,true,DEFAULT_DEMO_CUSTOMER);
           const messages=state.messages.map((m,i)=>i===0&&m.role==='customer'&&!m.kind?{...m,kind:'order' as const}:m);
-          return {...state,messages};
+          return {...state,messages,flow:(f.screen==='issue'||f.screen==='orders')&&!f.events.length&&!state.issueSelectedExplicitly?{...f,selectedIssue:'unknown'}:f};
         }
     }
   } catch { /* optional session storage */ }
-  return newChat('ZP-1002',true,DEFAULT_DEMO_CUSTOMER);
+  return newUnselectedChat('ZP-1002',true,DEFAULT_DEMO_CUSTOMER);
 }
 const lastTime = (f: CustomerFlow) => f.events.at(-1)?.time ?? customerOrder(f).placed;
 function addMessage(s: ChatSession, role: ChatMessage['role'], text: string, extra: Partial<ChatMessage> = {}): ChatSession {
@@ -300,6 +302,7 @@ function nextAssistant(s: ChatSession): ChatSession {
 export function missingAmount(flow:CustomerFlow):number {
  const o=customerOrder(flow);
  if(flow.safetyResult)return flow.safetyResult.amountPaise/100;
+ if(flow.selectedIssue==='unknown')return 0;
  if(flow.cakeConcern==='addons')return (cakeAddonSelection(flow)?.paise??0)/100;
  if(flow.selectedIssue==='wrong_item')return Math.round(o.amount*100*(flow.wrongQty??0)/o.qty)/100;
  if(flow.selectedIssue==='damaged_packaging')return Math.round(o.amount*100*(flow.packAffectedQty??0)/o.qty*(flow.packSeverity==='minor'?.3:flow.packSeverity==='partial'?.5:1))/100;
@@ -420,7 +423,7 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
     return chatTransition({...s,flow:{...f,cakeConcern:route.id,selectedIssue:route.issue}},'start','',advisory,ui,ledger,ops);
   }
   if(action==='start') {
-    if(f.screen!=='issue') return s;
+    if(f.screen!=='issue'||f.selectedIssue==='unknown') return s;
     const cake=isCakeOrder(customerOrder(f)),route=cakeRoute(f.cakeConcern);
     if(cake&&(!route||route.issue!==f.selectedIssue))return s;
     f=startCustomer(f);
@@ -481,6 +484,15 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
     const withNote=addMessage({...s,flow:next,replyLanguage:detectLanguage(note,s.replyLanguage??ui)},'customer',note,{literal:true});
     const concern=classifySafetyText(note);
     if(concern&&isP0(concern)&&(f.safetyResult.tier!=='P0'||f.safetyRerouted))return finishSafety(withNote,concern,safetyQuantity(f),ledger,ops);
+    return addMessage(withNote,'assistant','Your update is saved for the reviewer. Your case stays with the human team.');
+  }
+  if(action==='review_note'&&f.screen==='review'){
+    const note=input.trim().slice(0,500);if(!note)return s;
+    if(f.safetyResult)return chatTransition(s,'safety_note',note,undefined,ui,ledger,ops);
+    const next=withEvent(f.selectedIssue==='unknown'?{...f,reviewEvidenceRequested:false}:f,'reviewer_context_note','Additional customer details provided');
+    const withNote=addMessage({...s,flow:next,replyLanguage:detectLanguage(note,s.replyLanguage??ui)},'customer',note,{literal:true});
+    const concern=classifySafetyText(note);
+    if(concern&&isP0(concern))return finishSafety({...withNote,flow:{...next,safetyNote:note}},concern,safetyQuantity(next),ledger,ops,true);
     return addMessage(withNote,'assistant','Your update is saved for the reviewer. Your case stays with the human team.');
   }
   if(action==='text') {
@@ -594,7 +606,7 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
     const next=withEvent({...f,wrongQty:qty,wrongCapture:capture.source==='skipped'&&f.wrongCapture?f.wrongCapture:capture,wrongResult:undefined,reviewEvidenceRequested:false,evidenceAdded:f.evidenceAdded||capture.source!=='skipped'},'reviewer_evidence_reply','Wrong item evidence updated for human review; no automated decision');
     return addMessage(addMessage({...s,flow:next},'customer',capture.source==='skipped'?"I can't provide a photo.":capture.source==='live'?'I have shared a camera photo.':'Synthetic camera scenario selected.',capture.source==='live'?{kind:'wrong_photo',evidenceImage:capture.image}:{}),'assistant','Your update is saved for the reviewer. Your case stays with the human team.');
   }
-  if((action==='review_evidence'||action==='review_skip')&&f.screen==='review'&&f.reviewEvidenceRequested&&!['missing_item','damaged_packaging','wrong_item'].includes(f.selectedIssue)) {
+  if((action==='review_evidence'||action==='review_skip')&&f.screen==='review'&&f.reviewEvidenceRequested&&f.selectedIssue!=='unknown'&&!['missing_item','damaged_packaging','wrong_item'].includes(f.selectedIssue)) {
     const provided=action==='review_evidence';
     const updated=withEvent({...f,reviewEvidenceRequested:false,billShared:f.billShared||provided},'reviewer_evidence_reply',provided?'Sample receipt shared with reviewer':'Customer has no additional evidence');
     return addMessage(addMessage({...s,flow:updated},'customer',provided?'Here is my available sample receipt.':"I don't have any additional evidence.",provided?{kind:'bill'}:{}),'assistant','Your update is saved for the reviewer. Your case stays with the human team.');
@@ -632,12 +644,11 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
       if(action==='pack_capture'){try{const x=JSON.parse(input);if(!isCapture(x)||x.source!=='live')return s;capture=x;}catch{return s;}}
       else capture=action==='pack_simulate'?packagingFixture(order.order).capture:{source:'skipped',screen:'uncertain',flags:[],consent:false};
       const updated=withEvent({...f,packCapture:capture,evidenceAdded:capture.source!=='skipped',packStep:'details'},'pack_capture','Packaging evidence source: '+capture.source);
-      if(capture.source==='skipped'&&f.cakeConcern==='damage'){
-        const d:Decision={action:'human_review',ruleNumber:15,reasonCode:'CAKE_NO_PHOTO',explanation:'No photo was available. A person will review your complaint.',clauseId:null};
+      if(capture.source==='skipped'){
+        const d:Decision={action:'human_review',ruleNumber:15,reasonCode:f.cakeConcern==='damage'?'CAKE_NO_PHOTO':'PACK_NO_PHOTO',explanation:'No photo was available. A person will review your complaint.',clauseId:null};
         const next=withEvent({...updated,screen:'review',packStep:'done',decision:d,confirmed:false},'human_queued',d.explanation);
         return nextAssistant(addMessage({...s,flow:next},'customer',"I can't provide a photo."));
       }
-      if(capture.source==='skipped') return nextAssistant(addMessage({...s,flow:updated},'customer',"I can't provide a photo."));
       return nextAssistant(addMessage({...s,flow:updated},'customer',capture.source==='live'?'I have shared a camera photo.':capture.source==='simulated'?'Synthetic camera scenario selected.':"I can't provide a photo.",capture.source==='live'?{kind:'pack_photo'}:{}));
     }
     if(f.packStep==='details'&&action==='pack_details'){
@@ -698,6 +709,7 @@ export function applyReviewerDecision(s:ChatSession,record:ReviewerRecord,ledger
   const rationale=record.rationale.trim();
   if(f.screen!=='review'||f.reviewEvidenceRequested||!rationale||rationale.length>300) return s;
   if(f.safetyResult&&record.action==='evidence')return s;
+  if(f.selectedIssue==='unknown'&&record.action==='approve')return s;
   if(f.safetyResult&&record.action==='approve'&&(!record.independentRecordConfirmed||!f.safetyQty||f.safetyResult.amountPaise<=0||missingFixture(customerOrder(f).order).priorPaid||ledger.some(r=>r.orderId===customerOrder(f).order)))return s;
   if(!f.safetyResult&&f.selectedIssue==='wrong_item'&&f.wrongDietary&&f.decision?.action==='urgent_human'&&record.action==='evidence')return s;
   if(record.action==='deny' && (!record.independentRecordConfirmed||!REVIEW_DENIAL_CLAUSES.some(c=>c.id===record.clause))) return s;
@@ -768,7 +780,7 @@ function clearDemoCycle():boolean{
  * The tenth outcome and its reviewer context remain inspectable until then. */
 export function startNextDemoCase(caseId:CaseId,persona:DemoCustomerId):ChatSession|null{
  if(completedDemoCaseCount()>=DEMO_CYCLE_LIMIT&&!clearDemoCycle())return null;
- return newChat(caseId,false,persona,nextDemoAttempt(caseId,persona));
+ return newUnselectedChat(caseId,false,persona,nextDemoAttempt(caseId,persona));
 }
 export function readDemoHandoffs():ChatSession[]{
  const current=readDemoHandoff();
@@ -942,12 +954,11 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
   const [cycleResetFailed,setCycleResetFailed]=useState(false);
   const {session,shown,ready,streamedWords}=view;
   const [draft,setDraft]=useState('');
-  const [safetyNote,setSafetyNote]=useState('');
   const [safetyCameraOpen,setSafetyCameraOpen]=useState(false);
   const [missingQty,setMissingQty]=useState(1);
   const [packSeverity,setPackSeverity]=useState<Severity|''>('');
   const [packSeal,setPackSeal]=useState<Seal|''>('');
-  const [reviewSeal,setReviewSeal]=useState<Seal>('no_seal');
+  const [reviewSeal,setReviewSeal]=useState<Seal|''>('');
   const [busy,setBusy]=useState(false);
   const [pendingText,setPendingText]=useState('');
   const [live,setLive]=useState(aiEnabled);
@@ -1014,7 +1025,7 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       if(version!==requestVersion.current)return;
       setBusy(false);setLastAI(result.status);commit(action,text,result);return;
     }
-    if(live&&(action==='text'||action==='photo')&&!flow.safetyStep&&!flow.safetyResult&&flow.selectedIssue!=='food_safety'){
+    if(live&&(action==='text'||action==='photo')&&!flow.safetyStep&&!flow.safetyResult&&flow.selectedIssue!=='food_safety'&&flow.selectedIssue!=='unknown'){
       setBusy(true);setPendingText(text??'');
       const result=await getAdvisory({mode:action==='photo'?'photo':'text',text:text??'',issue:flow.selectedIssue,item:order.item,language:session.replyLanguage??language,...(action==='photo'?{photo:receivedPhoto(flow)}:{})});
       if(version!==requestVersion.current)return;
@@ -1022,7 +1033,7 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       commit(action,text,result);
     }else commit(action,text);
   };
-  const setNewSession=(s:ChatSession)=>{archiveDemoCase(session);requestVersion.current++;setBusy(false);setPendingText('');setDraft('');setAttachmentOpen(true);setMissingQty(1);setSafetyNote('');setSafetyCameraOpen(false);setPackSeverity('');setPackSeal('');setView(makeChatPresentation(s));};
+  const setNewSession=(s:ChatSession)=>{archiveDemoCase(session);requestVersion.current++;setBusy(false);setPendingText('');setDraft('');setAttachmentOpen(true);setMissingQty(1);setSafetyCameraOpen(false);setPackSeverity('');setPackSeal('');setReviewSeal('');setView(makeChatPresentation(s));};
   useEffect(()=>{if(ready&&flow.screen==='evidence'&&!flow.safetyStep&&flow.missingStep==='ping'&&!busy){const id=window.setTimeout(()=>commit('missing_ping'),2500);return ()=>window.clearTimeout(id);}},[ready,flow.screen,flow.missingStep,busy,view]);
   useEffect(()=>{if(ready&&flow.screen==='evidence'&&!flow.safetyStep&&flow.packStep==='verify'&&!busy){const id=window.setTimeout(()=>dispatch('pack_verify'),1200);return ()=>window.clearTimeout(id);}},[ready,flow.screen,flow.packStep,busy,view]);
   useEffect(()=>{if(ready&&flow.screen==='evidence'&&!flow.safetyStep&&flow.wrongStep==='verify'&&!busy){const id=window.setTimeout(()=>dispatch('wrong_verify'),1200);return ()=>window.clearTimeout(id);}},[ready,flow.screen,flow.wrongStep,busy,view]);
@@ -1034,14 +1045,15 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
   useEffect(()=>{archiveDemoCase(session);},[session]);
   useEffect(()=>{try{sessionStorage.setItem(CUSTOMER_DEMO_KEY,JSON.stringify({...session,presentation:{shown,ready,streamedWords}}));}catch{/* optional demo persistence */}},[session,shown,ready,streamedWords]);
   useEffect(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[shown,ready,attachmentOpen,streamedWords,busy]);
-  const reset=()=>{requestVersion.current++;setBusy(false);setPendingText('');setDraft('');setAttachmentOpen(true);setNewSession(newChat('ZP-1002',true,flow.personaId??DEFAULT_DEMO_CUSTOMER));};
+  const reset=()=>{requestVersion.current++;setBusy(false);setPendingText('');setDraft('');setAttachmentOpen(true);setNewSession(newUnselectedChat('ZP-1002',true,flow.personaId??DEFAULT_DEMO_CUSTOMER));};
   if(flow.screen==='orders'){
     const cases=readDemoCases();
     const persona=flow.personaId;
     return <CustomerShell title="Your orders" subtitle="Select an order to get support."
-      headingAction={<DemoCustomerPanel selected={persona} onSelect={id=>setNewSession(newChat('ZP-1002',true,id))} t={t} ledger={loadRefunds()}
+      headingAction={<DemoCustomerPanel selected={persona} onSelect={id=>setNewSession(newUnselectedChat('ZP-1002',true,id))} t={t}/>} >
+      <CustomerCaseHistory selected={persona} t={t}
        cases={cases.map(c=>({id:customerCaseRef(c.flow),personaId:c.flow.personaId,item:customerOrder(c.flow).item,issue:customerIssueLabel(c.flow),status:c.flow.confirmed?'Resolved':c.flow.screen==='review'?'Human review':c.flow.screen==='resolution'?'Refund offered':c.flow.screen==='denied'?'Decision not approved':'In progress',reason:c.flow.decision?.reasonCode??'—'}))}
-       onResume={id=>{const c=cases.find(row=>customerCaseRef(row.flow)===id);if(c)setNewSession(c);}}/>} >
+       onResume={id=>{const c=cases.find(row=>row.flow.personaId===persona&&customerCaseRef(row.flow)===id);if(c)setNewSession(c);}}/>
       {cycleResetFailed&&<p role="alert" className="page-subtitle">{language==='hi'?'डेमो सेशन रीसेट नहीं हो पाया। फिर कोशिश करें।':'Could not reset the simulated session. Please try again.'}</p>}
       <div className="polish-order-list">{Object.values(CUSTOMER_ORDERS).map(o=><OrderCard key={o.id} order={customerOrder({caseId:o.id,personaId:persona})} onHelp={()=>{const id=persona??DEFAULT_DEMO_CUSTOMER;const next=startNextDemoCase(o.id,id);if(!next){setCycleResetFailed(true);return;}setCycleResetFailed(false);setNewSession(next);}}/>)}</div>
       <details className="demo-ai-panel">
@@ -1060,20 +1072,20 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
     </CustomerShell>;
   }
   if(flow.screen==='issue') return <CustomerShell title="Report an issue" subtitle="Choose what went wrong with your order." onBack={reset}
-      actions={<>{!isCakeOrder(order)&&<Primary onClick={()=>dispatch('start')}>{t('Continue to chat')}</Primary>}<Secondary onClick={()=>dispatch('human')}>{t('Talk to a person')}</Secondary></>}>
+      actions={<>{!isCakeOrder(order)&&<Primary disabled={flow.selectedIssue==='unknown'} onClick={()=>dispatch('start')}>{t('Continue to chat')}</Primary>}<Secondary onClick={()=>dispatch('human')}>{t('Talk to a person')}</Secondary></>}>
     <OrderCard order={order}/>
     <section className="choice-section"><h2 className="section-heading">{t('What happened?')}</h2><div className="choice-list">
-      {isCakeOrder(order)?CAKE_ROUTES.map(o=><button type="button" key={o.id} className={'choice-card '+(o.id==='critical'?'choice-warning':'')} onClick={()=>dispatch('cake_select',o.id)}><span>{o.id==='critical'?'⚠ ':''}{t(o.label)}</span><span aria-hidden="true">›</span></button>):issueOptions.map(o=><button type="button" key={o.id} className={'choice-card '+(o.id==='food_safety'?'choice-warning ':'')+(flow.selectedIssue===o.id?'choice-selected':'')} aria-pressed={flow.selectedIssue===o.id} onClick={()=>setView(v=>({...v,session:{...v.session,flow:{...v.session.flow,selectedIssue:o.id}}}))}><span>{o.id==='food_safety'?'⚠ ':''}{t(o.label)}</span><span className={'radio '+(flow.selectedIssue===o.id?'radio-selected':'')} aria-hidden="true"/></button>)}
+      {isCakeOrder(order)?CAKE_ROUTES.map(o=><button type="button" key={o.id} className={'choice-card '+(o.id==='critical'?'choice-warning':'')} onClick={()=>dispatch('cake_select',o.id)}><span>{o.id==='critical'?'⚠ ':''}{t(o.label)}</span><span aria-hidden="true">›</span></button>):issueOptions.map(o=><button type="button" key={o.id} className={'choice-card '+(o.id==='food_safety'?'choice-warning ':'')+(flow.selectedIssue===o.id?'choice-selected':'')} aria-pressed={flow.selectedIssue===o.id} onClick={()=>setView(v=>({...v,session:{...v.session,issueSelectedExplicitly:true,flow:{...v.session.flow,selectedIssue:o.id}}}))}><span>{o.id==='food_safety'?'⚠ ':''}{t(o.label)}</span><span className={'radio '+(flow.selectedIssue===o.id?'radio-selected':'')} aria-hidden="true"/></button>)}
     </div></section>
   </CustomerShell>;
   const active=flow.screen==='evidence';
-  const terminal=ready&&(flow.screen==='review'||flow.confirmed);
+  const terminal=ready&&flow.confirmed;
   const safety=!!flow.safetyResult||!!flow.safetyStep||flow.selectedIssue==='food_safety';
   const missing=flow.selectedIssue==='missing_item'&&!safety;
   const packaging=flow.selectedIssue==='damaged_packaging'&&!safety;
   const wrong=flow.selectedIssue==='wrong_item'&&!safety;
   const pending=ready && !busy && active && !missing && !packaging && !wrong && !safety && (flow.questions===0?'photo':flow.questions===1?'bill':'second_photo');
-  const send=()=>{if(!draft.trim()||terminal||!ready||busy)return;dispatch('text',draft);setDraft('');};
+  const send=()=>{if(!draft.trim()||terminal||!ready||busy)return;dispatch(flow.screen==='review'?'review_note':'text',draft);setDraft('');};
   return <main className="customer-page chat-page">
     <header className="chat-header">
       <button type="button" className="chat-icon-button" aria-label={t("Back to orders")} onClick={reset}>←</button>
@@ -1089,8 +1101,6 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       {ready&&active&&flow.safetyStep==='photo'&&<SafetyCamera t={t} onCapture={e=>dispatch('safety_capture',JSON.stringify(e))} onSimulate={()=>dispatch('safety_simulate')} onSkip={()=>dispatch('safety_skip')}/>}
       {ready&&flow.screen==='review'&&flow.safetyResult&&<div className="chat-attachment">
         {flow.safetyResult.tier==='P0'&&!flow.safetyRerouted&&<><strong>{t(flow.safetyJoined?'Specialist accepted (demo)':'Priority specialist connection requested')}</strong><Secondary disabled={!!flow.safetyCallback} onClick={()=>dispatch('safety_callback')}>{t(flow.safetyCallback?'Callback preference saved':'Request callback (demo)')}</Secondary></>}
-        <label>{t('Add details for the reviewer')}<textarea rows={3} maxLength={500} value={safetyNote} onChange={e=>setSafetyNote(e.target.value)} placeholder={t('Describe the concern')}/></label>
-        <Primary disabled={!safetyNote.trim()} onClick={()=>{dispatch('safety_note',safetyNote);setSafetyNote('');}}>{t('Send details')}</Primary>
         {!flow.safetyRerouted&&<Secondary onClick={()=>setSafetyCameraOpen(x=>!x)}>{t(safetyCameraOpen?'Hide camera':'Add optional photo')}</Secondary>}
         {safetyCameraOpen&&!flow.safetyRerouted&&<SafetyCamera t={t} onCapture={e=>{setSafetyCameraOpen(false);dispatch('safety_capture',JSON.stringify(e));}} onSimulate={()=>{setSafetyCameraOpen(false);dispatch('safety_simulate');}} onSkip={()=>setSafetyCameraOpen(false)}/>}
       </div>}
@@ -1140,15 +1150,16 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       {ready&&flow.screen==='resolution'&&!flow.confirmed&&<div className="chat-options"><Primary onClick={()=>dispatch('yes')}>{t('Yes')}</Primary><Secondary onClick={()=>dispatch('human')}>{t('No, talk to a person')}</Secondary></div>}
       {ready&&flow.screen==='denied'&&<Primary onClick={()=>dispatch('human')}>{t('Appeal this decision')}</Primary>}
       {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&missing&&flow.cakeConcern==='addons'&&<CakeAddonChecklist orderId={order.order} t={t} selected={flow.cakeAddons} review onSubmit={(ids,seal)=>dispatch('review_cake_addons',JSON.stringify({ids,seal}))}/>}
-      {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&missing&&flow.cakeConcern!=='addons'&&<div className="chat-attachment"><strong>{t('Missing item details for reviewer')}</strong><QuantityStepper label={t('Missing quantity')} value={missingQty} max={order.qty} onChange={setMissingQty} t={t}/><label>{t('Seal status')} <select value={reviewSeal} onChange={e=>setReviewSeal(e.target.value as Seal)}><option value="intact">{t('No, intact')}</option><option value="broken">{t('Yes, broken')}</option><option value="no_seal">{t('No seal')}</option></select></label><Primary onClick={()=>dispatch('review_missing_details',missingQty+':'+reviewSeal)}>{t('Share with reviewer')}</Primary></div>}
-      {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&!missing&&!packaging&&!wrong&&!safety&&<div className="chat-attachment"><strong>{t('Available sample receipt')}</strong><Bill order={order}/><Primary onClick={()=>dispatch('review_evidence')}>{t('Share with reviewer')}</Primary><Secondary onClick={()=>dispatch('review_skip')}>{t('I have no additional evidence')}</Secondary></div>}
+      {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&missing&&flow.cakeConcern!=='addons'&&<div className="chat-attachment"><strong>{t('Missing item details for reviewer')}</strong><QuantityStepper label={t('Missing quantity')} value={missingQty} max={order.qty} onChange={setMissingQty} t={t}/><label>{t('Seal status')} <select className="field-select" value={reviewSeal} onChange={e=>setReviewSeal(e.target.value as Seal|'')}><option value="">{t('Select seal status')}</option><option value="intact">{t('No, intact')}</option><option value="broken">{t('Yes, broken')}</option><option value="no_seal">{t('No seal')}</option></select></label><Primary disabled={!reviewSeal} onClick={()=>dispatch('review_missing_details',missingQty+':'+reviewSeal)}>{t('Share with reviewer')}</Primary></div>}
+      {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&!missing&&!packaging&&!wrong&&!safety&&flow.selectedIssue!=='unknown'&&<div className="chat-attachment"><strong>{t('Available sample receipt')}</strong><Bill order={order}/><Primary onClick={()=>dispatch('review_evidence')}>{t('Share with reviewer')}</Primary><Secondary onClick={()=>dispatch('review_skip')}>{t('I have no additional evidence')}</Secondary></div>}
       {ready&&flow.screen==='review'&&!flow.reviewEvidenceRequested&&<div className="chat-options"><Primary disabled={flow.notified} onClick={()=>dispatch('notify')}>{t(flow.notified?'Demo notification saved':'Notify me')}</Primary><Secondary onClick={reset}>{t('Back to orders')}</Secondary></div>}
       {ready&&flow.confirmed&&<>{(['missing_item','damaged_packaging','wrong_item'].includes(flow.selectedIssue)||flow.safetyResult)&&flow.resolvedAt&&Date.now()-flow.resolvedAt<=24*60*60*1000&&<Secondary onClick={()=>dispatch('human')}>{t('Reopen within 24 hours')}</Secondary>}<Secondary onClick={reset}>{t('Back to orders')}</Secondary></>}
     </div>
     <div className="chat-bottom">
+      {flow.screen==='review'&&<p className="chat-terminal">{t('Human review queued · Demo only')}</p>}
       {terminal?<p className="chat-terminal">{t(flow.confirmed?'Customer-confirmed resolution':flow.reviewEvidenceRequested?'Awaiting your evidence · Human team':'Human review queued · Demo only')}</p>:<form className="chat-composer" onSubmit={e=>{e.preventDefault();send();}}>
         <button type="button" onClick={()=>setAttachmentOpen(v=>!v)} disabled={!pending} className="chat-icon-button chat-paperclip" aria-label="Show sample attachment" aria-expanded={attachmentOpen}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5 12 20.5a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4.2 4.2l-9 9a1.5 1.5 0 0 1-2.1-2.1l8-8"/></svg></button>
-        <input aria-label={t("Type your message...")} placeholder={t(ready&&!busy?"Type your message...":"Waiting for reply...")} disabled={!ready||busy} value={draft} maxLength={500} onChange={e=>setDraft(e.target.value)}/>
+        <input aria-label={t("Type your message...")} placeholder={t(ready&&!busy?(flow.screen==='review'?'Add details for the reviewer':'Type your message...'):"Waiting for reply...")} disabled={!ready||busy} value={draft} maxLength={500} onChange={e=>setDraft(e.target.value)}/>
         <button className="chat-send" type="submit" disabled={!ready||busy||!draft.trim()} aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="m22 2-11 11"/></svg></button>
       </form>}
       <small>{t(busy?'Checking with AI…':live?(lastAI==='valid'?'Gemini advisory received · Rules decide':lastAI==='unavailable'?'AI unavailable · Safe fallback':'AI requested · Rules decide'):'Demo replies · Live AI not connected')}</small>
