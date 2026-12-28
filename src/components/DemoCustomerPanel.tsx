@@ -20,8 +20,8 @@ function Avatar({id,large=false}:{id:DemoCustomerId;large?:boolean}){
 function Chevron({up=false}:{up?:boolean}){
  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={up?'m6 15 6-6 6 6':'m6 9 6 6 6-6'}/></svg>;
 }
-export function ProfileDropdown({id,selected,t,onChoose}:{id:string;selected:DemoCustomerId;t:(s:string)=>string;onChoose:(id:DemoCustomerId)=>void}){
- return <div id={id} className="profile-dropdown" role="group" aria-label={t('Choose profile')}>
+export function ProfileDropdown({id,selected,t,onChoose,hidden=false}:{id:string;selected:DemoCustomerId;t:(s:string)=>string;onChoose:(id:DemoCustomerId)=>void;hidden?:boolean}){
+ return <div id={id} className="profile-dropdown" role="group" aria-label={t('Choose profile')} hidden={hidden}>
   {DEMO_CUSTOMERS.map(c=><button key={c.id} type="button" className={'profile-option'+(selected===c.id?' is-selected':'')} aria-pressed={selected===c.id} onClick={()=>onChoose(c.id)}>
    <Avatar id={c.id}/><span>{c.name}</span>{selected===c.id&&<span className="profile-selected-mark" aria-hidden="true">✓</span>}
   </button>)}
@@ -59,7 +59,12 @@ export function DemoCustomerPanel({selected,onSelect,t}:CustomerPanelProps){
   <button ref={trigger} type="button" className="profile-trigger" aria-expanded={menuOpen} aria-controls={menuOpen?pickerId:undefined} aria-label={t('View or switch profile')+': '+current.name} onClick={()=>setMenuOpen(v=>!v)}>
    <Avatar id={current.id}/><strong>{current.name}</strong><Chevron up={menuOpen}/>
   </button>
-  {menuOpen&&<ProfileDropdown id={pickerId} selected={current.id} t={t} onChoose={choose}/>}
+  <ProfileDropdown id={pickerId} selected={current.id} t={t} onChoose={choose} hidden={!menuOpen}/>
+  <section className="profile-history" aria-label={current.name+' · '+t('Customer history')}>
+   <h3>{current.name+' · '+t('Customer history')}</h3>
+   {cases.length===0?<p>{t('No new cases or refunds in this demo session.')}</p>:<ul>{cases.map(c=><li key={c.id}><button type="button" onClick={()=>onResume(c.id)}><strong>{c.item}</strong><span>{c.issue}</span><span>{c.status}</span></button></li>)}</ul>}
+   <small>{t('Synthetic testing only. Trust informs review; it does not determine guilt or block urgent safety care.')}</small>
+  </section>
   {profile&&<dialog ref={dialog} className="profile-dialog" aria-labelledby={titleId} onCancel={e=>{e.preventDefault();dismiss();}} onClose={dismiss} onClick={e=>{if(e.target===e.currentTarget)dismiss();}}>
    <div className="profile-dialog-layout">
     <header className="profile-dialog-header">

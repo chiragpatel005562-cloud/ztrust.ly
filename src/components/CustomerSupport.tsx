@@ -632,12 +632,12 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
       if(action==='pack_capture'){try{const x=JSON.parse(input);if(!isCapture(x)||x.source!=='live')return s;capture=x;}catch{return s;}}
       else capture=action==='pack_simulate'?packagingFixture(order.order).capture:{source:'skipped',screen:'uncertain',flags:[],consent:false};
       const updated=withEvent({...f,packCapture:capture,evidenceAdded:capture.source!=='skipped',packStep:'details'},'pack_capture','Packaging evidence source: '+capture.source);
-      if(capture.source==='skipped'){
-        // Pillar 2 photo fallback is non-blocking: no required second step before human review.
-        const d:Decision={action:'human_review',ruleNumber:15,reasonCode:f.cakeConcern==='damage'?'CAKE_NO_PHOTO':'PACK_NO_PHOTO',explanation:'No photo was available. A person will review your complaint.',clauseId:null};
+      if(capture.source==='skipped'&&f.cakeConcern==='damage'){
+        const d:Decision={action:'human_review',ruleNumber:15,reasonCode:'CAKE_NO_PHOTO',explanation:'No photo was available. A person will review your complaint.',clauseId:null};
         const next=withEvent({...updated,screen:'review',packStep:'done',decision:d,confirmed:false},'human_queued',d.explanation);
         return nextAssistant(addMessage({...s,flow:next},'customer',"I can't provide a photo."));
       }
+      if(capture.source==='skipped') return nextAssistant(addMessage({...s,flow:updated},'customer',"I can't provide a photo."));
       return nextAssistant(addMessage({...s,flow:updated},'customer',capture.source==='live'?'I have shared a camera photo.':capture.source==='simulated'?'Synthetic camera scenario selected.':"I can't provide a photo.",capture.source==='live'?{kind:'pack_photo'}:{}));
     }
     if(f.packStep==='details'&&action==='pack_details'){
