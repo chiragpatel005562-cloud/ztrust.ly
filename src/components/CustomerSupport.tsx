@@ -728,6 +728,48 @@ export function archiveDemoCase(s:ChatSession):boolean{
 export function nextDemoAttempt(caseId:CaseId,persona:DemoCustomerId):number{
  return Math.max(0,...readDemoCases().filter(s=>s.flow.caseId===caseId&&s.flow.personaId===persona).map(s=>s.flow.attempt??1))+1;
 }
+// V12.5: the demo has 10-case cycles. Count one intake attempt once, even if it
+// is appealed, reopened, reviewed, reclassified or present in both stores.
+export const DEMO_CYCLE_LIMIT=10;
+const completedOutcomeEvents=new Set(['simulated_refund','case_denied','human_queued','reviewer_decision','refund_record_unavailable']);
+export function completedDemoCaseCount(rows:ChatSession[]=[...readDemoCases(),loadChat()]):number{
+ const completed=new Set<string>();
+ for(const {flow:f} of rows){
+  if(!demoCustomer(f.personaId)||!f.events.length)continue;
+  if(['resolution','denied','review'].includes(f.screen)||f.events.some(e=>completedOutcomeEvents.has(e.type))){
+   completed.add(f.caseId+':'+f.personaId+':'+(f.attempt??1));
+  }
+ }
+ return completed.size;
+}
+function clearDemoCycle():boolean{
+ // Only these existing synthetic demo keys. Never clear the whole origin,
+ // language preferences, credentials, Supabase tables or real user data.
+ // Archive and chat are same-tab; refund and safety ledgers are the existing
+ // same-origin local demo stores. Roll back best-effort if a deletion fails.
+ let backups:{store:Storage;key:string;value:string|null}[]=[];
+ try{
+  const targets:[Storage,string][]=[
+   [sessionStorage,CASE_ARCHIVE_KEY],
+   [sessionStorage,CUSTOMER_DEMO_KEY],
+   [localStorage,'ztrust.missing.refunds.v9'],
+   [localStorage,'ztrust.safety.ops.v10'],
+  ];
+  backups=targets.map(([store,key])=>({store,key,value:store.getItem(key)}));
+  for(const {store,key} of backups)store.removeItem(key);
+  if(backups.some(({store,key})=>store.getItem(key)!==null))throw new Error('Demo storage reset incomplete');
+  return true;
+ }catch{
+  for(const {store,key,value} of backups){try{if(value!==null)store.setItem(key,value);}catch{/* storage unavailable */}}
+  return false;
+ }
+}
+/** Called only when opening a new order complaint, not on navigation or refresh.
+ * The tenth outcome and its reviewer context remain inspectable until then. */
+export function startNextDemoCase(caseId:CaseId,persona:DemoCustomerId):ChatSession|null{
+ if(completedDemoCaseCount()>=DEMO_CYCLE_LIMIT&&!clearDemoCycle())return null;
+ return newChat(caseId,false,persona,nextDemoAttempt(caseId,persona));
+}
 export function readDemoHandoffs():ChatSession[]{
  const current=readDemoHandoff();
  const found=readDemoCases().filter(s=>s.flow.screen==='review'||s.flow.events.some(e=>e.type==='human_queued'));
@@ -897,6 +939,7 @@ export function CustomerSupport({language='en'}:{language?:UiLanguage}) {return 
 function CustomerSupportView({language}:{language:UiLanguage}) {
   const t=useCopy();
   const [view,setView]=useState<ChatPresentation>(restorePresentation);
+  const [cycleResetFailed,setCycleResetFailed]=useState(false);
   const {session,shown,ready,streamedWords}=view;
   const [draft,setDraft]=useState('');
   const [safetyNote,setSafetyNote]=useState('');
@@ -999,7 +1042,8 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       headingAction={<DemoCustomerPanel selected={persona} onSelect={id=>setNewSession(newChat('ZP-1002',true,id))} t={t} ledger={loadRefunds()}
        cases={cases.map(c=>({id:customerCaseRef(c.flow),personaId:c.flow.personaId,item:customerOrder(c.flow).item,issue:customerIssueLabel(c.flow),status:c.flow.confirmed?'Resolved':c.flow.screen==='review'?'Human review':c.flow.screen==='resolution'?'Refund offered':c.flow.screen==='denied'?'Decision not approved':'In progress',reason:c.flow.decision?.reasonCode??'—'}))}
        onResume={id=>{const c=cases.find(row=>customerCaseRef(row.flow)===id);if(c)setNewSession(c);}}/>} >
-      <div className="polish-order-list">{Object.values(CUSTOMER_ORDERS).map(o=><OrderCard key={o.id} order={customerOrder({caseId:o.id,personaId:persona})} onHelp={()=>{const id=persona??DEFAULT_DEMO_CUSTOMER;setNewSession(newChat(o.id,false,id,nextDemoAttempt(o.id,id)));}}/>)}</div>
+      {cycleResetFailed&&<p role="alert" className="page-subtitle">{language==='hi'?'डेमो सेशन रीसेट नहीं हो पाया। फिर कोशिश करें।':'Could not reset the simulated session. Please try again.'}</p>}
+      <div className="polish-order-list">{Object.values(CUSTOMER_ORDERS).map(o=><OrderCard key={o.id} order={customerOrder({caseId:o.id,personaId:persona})} onHelp={()=>{const id=persona??DEFAULT_DEMO_CUSTOMER;const next=startNextDemoCase(o.id,id);if(!next){setCycleResetFailed(true);return;}setCycleResetFailed(false);setNewSession(next);}}/>)}</div>
       <details className="demo-ai-panel">
 
         <summary><span>{t('AI connection')}</span><span className={'demo-ai-status '+(live?'is-connected':'')}>{t(live?'Verified live AI':aiConfigured()?'Not connected':'Demo mode')}</span></summary>
