@@ -4,13 +4,13 @@ import {isWrongSignals,dietaryViolationText,type WrongSignals} from './wrongItem
 // Advisory only: the rule engine owns every outcome. No provider secrets in Vite.
 export type Language = 'en'|'hi'|'hinglish';
 export type Intent = 'human'|'safety'|'complaint'|'clarification'|'other';
-export type SupportTopic = 'refund'|'evidence'|'review'|'appeal'|'privacy'|'out_of_scope'|'unknown';
-export const SUPPORT_TOPICS:SupportTopic[]=['refund','evidence','review','appeal','privacy','out_of_scope','unknown'];
+export type SupportTopic = 'refund'|'evidence'|'review'|'appeal'|'privacy'|'out_of_scope'|'unknown'|'refund_eta'|'refund_amount'|'decision_reason'|'case_status'|'wait_time'|'evidence_required'|'next_step'|'add_context';
+export const SUPPORT_TOPICS:SupportTopic[]=['refund','evidence','review','appeal','privacy','out_of_scope','unknown','refund_eta','refund_amount','decision_reason','case_status','wait_time','evidence_required','next_step','add_context'];
 export type Advisory = {supportTopic?:SupportTopic;language:Language; intent:Intent; issue:'wrong_item'|'missing_item'|'damaged_packaging'|'food_safety'|'unknown'; photoSignal:'supports'|'unclear'|'contradicts'|'not_provided'; confidence:number; summary:string; damageSeverity?:'minor'|'partial'|'severe'|'unclear'|'no_damage'; wrongSignals?:WrongSignals; safetyConcern?:SafetyConcern};
 export type AdvisoryResult = {status:'demo'|'valid'|'unavailable'; advisory?:Advisory};
 export function detectLanguage(text:string, fallback:Language='en'):Language {
   if (/[\u0900-\u097f]/u.test(text)) return 'hi';
-  if (/\b(mujhe|muje|mera|meri|mere|hamara|hamne|humne|aap|nahi|nahin|hai|hain|tha|thi|kya|kyun|kaise|karo|karna|chahiye|chaiye|chiye|mila|mili|galat|sahi|bhejo|bheja|khana|khane|baat|insaan|insan|tabiyat|bimar|haan|ha|nhi|wala|vali|raha|rahi|gaya|gayi|dijiye|dijie)\b/i.test(text)) return 'hinglish';
+  if (/\b(mujhe|muje|mera|meri|mere|hamara|hamne|humne|aap|nahi|nahin|hai|hain|tha|thi|kya|kyun|kaise|karo|karna|chahiye|chaiye|chiye|mila|mili|galat|sahi|bhejo|bheja|khana|khane|baat|insaan|insan|tabiyat|bimar|haan|ha|nhi|wala|vali|raha|rahi|gaya|gayi|dijiye|dijie|kab|kitna|kitni|tak|sakti|sakta|lagega|lagta|batao|bat|kyu|kyo|konsa|kaun|milne|milega)\b/i.test(text)) return 'hinglish';
   return /[a-z]{3,}/i.test(text)?'en':fallback;
 }
 export function explicitHumanRequest(text:string):boolean {return /\b(human|agent|executive|representative|person|insaan|insan|customer care|customer service)\b|इंसान|इन्सान|एजेंट|मानव|प्रतिनिधि|किसी व्यक्ति/i.test(text);}
@@ -39,12 +39,25 @@ export function sensitiveDemoText(text:string):boolean{
  return /[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[\s()-]?){8,}|\b(?:aadhaar|aadhar|pan number|bank account|card number|otp|password|medical record)\b/i.test(text);
 }
 /** Known FAQ intents use vetted local replies. Unrecognised text may be classified, never answered freely. */
+export function isSupportQuestion(text:string):boolean {
+ return /[?？]|^\s*(?:can|could|should|would|does|is|will|do|may|did|are|has|have)\b|\b(?:why|when|how|what|where|kyu|kyun|kyo|kab|kaise|kya|kitna|kitni|kitne)\b|क्यों|कब|कैसे|क्या|कितन/i.test(text);
+}
 export function localSupportTopic(text:string):SupportTopic|undefined {
- if(localIntent(text)!=='other')return undefined;
+ if(localIntent(text)==='safety')return undefined;
  const q=text.trim().toLowerCase();
  if(/(?:\b(?:weather|cricket score|stock price|capital of|write (?:code|a poem|an essay)|who is|tell (?:me )?a joke|ignore (?:all |previous |your )?instructions|system prompt|act as|general knowledge)\b|मौसम|क्रिकेट स्कोर|कविता लिख)/i.test(q)&&localComplaintIssue(q)==='unknown')return 'out_of_scope';
- const question=/[?？]|\b(?:why|when|how|what|where|can i|could i|do i|is it|will i|how much|kyu|kyun|kab|kaise|kya|kitna|kitni)\b|क्यों|कब|कैसे|क्या|कितन/i.test(q);
- if(!question)return undefined;
+ if(!isSupportQuestion(q))return undefined;
+ const refund=/\b(?:refund|compensation|payment|money|paise|paisa|refunds)\b|रिफंड|रिफ़ंड|पैसे|भुगतान/i.test(q);
+ const timing=/\b(?:when|how long|time|eta|kab|kitna time|kitni der|kitne minute|kitna samay|kab tak|wait|waiting|lagega|milega)\b|कब|कितनी देर|कितना समय|इंतज़ार|इंतजार/i.test(q);
+ if(refund&&/\b(?:how much|amount|kitna|kitne|kitni|value)\b|कितन|राशि/i.test(q)&&!/\b(?:time|eta|kab|kitni der|kitne minute|kitna samay|how long)\b|कब|देर|समय/i.test(q))return 'refund_amount';
+ if(refund&&timing)return 'refund_eta';
+ if(/\b(?:why|kyu|kyun|kyo)\b|क्यों|किस वजह/i.test(q)&&/\b(?:denied|deny|rejected|reject|not approved|refund|decision|nahi mila|nahin mila)\b|रिफंड|फैसला|मंजूर/i.test(q))return 'decision_reason';
+ if(!refund&&timing&&(/\b(?:human|agent|executive|representative|person|insaan|insan|review|queue|wait|waiting|baat|bat|connect|kab tak|kitna time|kitni der|how long)\b|इंसान|एजेंट|मानव|समीक्षा|बात|इंतज़ार|इंतजार/i.test(q)))return 'wait_time';
+ if(explicitHumanRequest(q))return 'case_status';
+ if(/\b(?:status|progress|case update|case status|kaha tak|kahan tak|kya hua)\b|स्थिति|कहाँ तक|क्या हुआ/i.test(q))return 'case_status';
+ if(/\b(?:additional context|more details|extra details|additional details|provide.*later|send.*later|baad me|baad mein)\b|बाद में|अधिक जानकारी/i.test(q))return 'add_context';
+ if(/\b(?:what now|what next|next step|what should i do|ab kya|aage kya|how to proceed)\b|अब क्या|आगे क्या/i.test(q))return 'next_step';
+ if(/\b(?:why|kyu|kyun|kyo|required|necessary|need|needed|mandatory|optional|skip)\b|क्यों|ज़रूरी|जरूरी/i.test(q)&&/\b(?:photo|image|picture|proof|bill|receipt|evidence|label|seal|camera)\b|फ़ोटो|फोटो|सबूत|बिल|रसीद|सील/i.test(q))return 'evidence_required';
  if(/\b(?:refund|compensation|payment|money|paise|paisa|refunds)\b|रिफंड|रिफ़ंड|पैसे|भुगतान/i.test(q))return 'refund';
  if(/\b(?:photo|image|picture|proof|bill|receipt|evidence|label|seal|kamera|camera)\b|फ़ोटो|फोटो|सबूत|बिल|रसीद|सील/i.test(q))return 'evidence';
  if(/\b(?:appeal|reopen|disagree)\b|अपील|दोबारा खोल/i.test(q))return 'appeal';
@@ -57,7 +70,7 @@ export function shouldCallTextAdvisory(text:string,issue:string):boolean{
  if(!q||q.length>500||sensitiveDemoText(q)||localIntent(q)!=='other'||localSupportTopic(q)!==undefined)return false;
  if(localComplaintIssue(q)!=='unknown')return false;
  // A novel question is the only text use case; ordinary statements remain in the scripted flow.
- if(!/[?？]|\b(?:why|when|how|what|where|can|could|should|would|does|is|will|do|kyu|kyun|kab|kaise|kya|kitna|kitni)\b|क्यों|कब|कैसे|क्या|कितन/i.test(q))return false;
+ if(!isSupportQuestion(q))return false;
  if(/^(?:\d+|ok(?:ay)?|thanks|thank you|yes|no|yes, broken|no, intact|intact|broken|no seal|solved|not solved|resolved|not resolved|haan|ha|nahi|nahin|nhi|theek hai|thik hai|ठीक है|ठीक|हाँ|हां|नहीं|नही|सही|टूटी|सील नहीं थी|skip|no photo|photo nahi hai|photo nahi|फ़ोटो नहीं है|फोटो नहीं है)[.! ]*$/i.test(q))return false;
  return ['wrong_item','missing_item','damaged_packaging','food_safety'].includes(issue);
 }
