@@ -430,7 +430,7 @@ function reviewWaitLabel(f:CustomerFlow):string {
 const NO_VERIFIED_ANSWER='I cannot confirm that from this demo case. You can ask about its status, evidence, refund or speak to a reviewer.';
 export function supportQuestionReply(f:CustomerFlow,topic:SupportTopic,lang:Language='en'):string|undefined {
  const say=(v:string)=>tr(v,lang);
- const wait=()=>f.screen==='review'&&f.safetyJoined&&!f.safetyRerouted?say('Specialist accepted (demo)')+'. '+say('No real support request has been sent.'):f.screen==='review'?say('Review requested. Estimated wait:')+' '+say(reviewWaitLabel(f))+'. '+say('No real support request has been sent.'):say('A reviewer has not been requested yet. Choose Talk to a person to request one.');
+ const wait=()=>f.screen==='review'&&f.safetyJoined&&!f.safetyRerouted?say('Specialist accepted (demo)')+'. '+say('No real support request has been sent.'):f.screen==='review'?say('Review requested. Estimated wait:')+' '+say(reviewWaitLabel(f))+'. '+say('No real support request has been sent.'):say('A reviewer has not been requested yet. Typical wait if requested:')+' '+say(reviewWaitLabel(f))+'. '+say('Choose Talk to a person to request one.');
  const status=()=>f.screen==='review'?wait():f.confirmed?say('Your simulated case is resolved.'):f.screen==='resolution'?say('A simulated refund is offered. Please confirm whether your problem was solved.'):f.screen==='denied'?say('Refund not approved. You can appeal this decision.'):say('Your case is still being assessed.')+' '+say(dedicatedPrompt(f));
  switch(topic){
   case 'wait_time':return wait();
@@ -579,7 +579,8 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
       }
       return finishSafety({...withText,flow:{...marked,safetyNote:text}},concern,safetyQuantity(marked),ledger,ops,!reportedSafety||a?.intent==='human'||explicitHumanRequest(text));
     }
-    if(intent==='human'||a?.intent==='human'){
+    // A model's human label cannot turn an informational question into a handoff.
+    if(intent==='human'){
       if(active&&(f.selectedIssue==='food_safety'||f.safetyStep==='photo')&&!f.safetyResult)
         return finishSafety(withText,f.safetyConcern??'other',safetyQuantity(f),ledger,ops,true);
       return nextAssistant({...withText,flow:requestCustomerHuman(f)});
