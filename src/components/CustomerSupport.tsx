@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { decide, DEMO_CONFIG } from '../engine/decide';
 import type { CaseState, Decision } from '../engine/decide';
-import { aiEnabled, detectLanguage, localIntent, explicitHumanRequest, localComplaintIssue, localSupportTopic, shouldCallTextAdvisory, sensitiveDemoText, getAdvisory, type SupportTopic, type Language, type AdvisoryResult } from '../engine/aiAssist';
+import { aiEnabled, detectLanguage, localIntent, explicitHumanRequest, localComplaintIssue, localSupportTopic, isSupportQuestion, shouldCallTextAdvisory, sensitiveDemoText, getAdvisory, type SupportTopic, type Language, type AdvisoryResult } from '../engine/aiAssist';
 import { tr, type UiLanguage } from '../engine/language';
 const LanguageContext=createContext<UiLanguage>('en');
 const useCopy=()=>{const lang=useContext(LanguageContext);return (text:string)=>tr(text,lang);};
@@ -422,6 +422,50 @@ const FAQ_COPY:Partial<Record<SupportTopic,string>>={
  appeal:'If a decision is not approved, use Appeal this decision. A person will review the case.',
  privacy:'Use synthetic order details and staged photos only. Unusual messages may be checked by AI; a photo is sent only with your consent.'
 };
+// A support question is separate from an evidence submission. No refund or routing decision is made here.
+function reviewWaitLabel(f:CustomerFlow):string {
+ if(f.safetyResult)return f.safetyRerouted?'Standard review · Wait unavailable':f.safetyResult.tier==='P0'?'Under 30 seconds (demo target)':'5–10 min (demo target)';
+ return f.decision?.action==='urgent_human'?'Priority queue · Wait unavailable':['missing_item','damaged_packaging','wrong_item'].includes(f.selectedIssue)?'10–15 min (demo target)':'About 20 min (demo assumption)';
+}
+const NO_VERIFIED_ANSWER='I cannot confirm that from this demo case. You can ask about its status, evidence, refund or speak to a reviewer.';
+export function supportQuestionReply(f:CustomerFlow,topic:SupportTopic,lang:Language='en'):string|undefined {
+ const say=(v:string)=>tr(v,lang);
+ const wait=()=>f.screen==='review'&&f.safetyJoined&&!f.safetyRerouted?say('Specialist accepted (demo)')+'. '+say('No real support request has been sent.'):f.screen==='review'?say('Review requested. Estimated wait:')+' '+say(reviewWaitLabel(f))+'. '+say('No real support request has been sent.'):say('A reviewer has not been requested yet. Choose Talk to a person to request one.');
+ const status=()=>f.screen==='review'?wait():f.confirmed?say('Your simulated case is resolved.'):f.screen==='resolution'?say('A simulated refund is offered. Please confirm whether your problem was solved.'):f.screen==='denied'?say('Refund not approved. You can appeal this decision.'):say('Your case is still being assessed.')+' '+say(dedicatedPrompt(f));
+ switch(topic){
+  case 'wait_time':return wait();
+  case 'case_status':case 'review':return status();
+  case 'refund_eta':return f.screen==='resolution'||f.confirmed?say('Refund ETA 2–3 days (demo assumption)')+'. '+say('No real refund is transferred in this demo.'):f.screen==='denied'?say('No refund has been approved. You can appeal.'):say('Refunds are simulated. No refund has been approved yet; there is no refund ETA.');
+  case 'refund_amount':return f.screen==='resolution'||f.confirmed?say('Simulated refund')+': ₹'+missingAmount(f).toFixed(2)+'. '+say('No real refund is transferred in this demo.'):f.screen==='denied'?say('No refund has been approved. You can appeal.'):say('No refund amount has been approved yet. The reviewer or rules will decide from the case evidence.');
+  case 'decision_reason':return f.decision?say(f.decision.explanation)+(f.decision.clauseId?' · '+say('Policy clause')+' '+f.decision.clauseId+' ('+say('Demo')+')':''):say('There is no decision yet.')+' '+say(dedicatedPrompt(f));
+  case 'evidence':case 'evidence_required':
+   if(f.screen==='review'&&!f.reviewEvidenceRequested)return say('Your current evidence is already attached to the review. You can add details in this chat.');
+   if(f.screen==='resolution'||f.screen==='denied'||f.confirmed)return say('A decision has been recorded. You can appeal or request a person if you disagree.');
+   if(f.safetyResult||f.safetyStep)return say('Safety concerns can reach a specialist without a photo. Optional evidence can help the reviewer.');
+   if(f.selectedIssue==='missing_item')return say('Missing-item claims use the selected quantity and seal status. No photo or paper bill is required.');
+   if(f.selectedIssue==='wrong_item')return say('A photo helps compare the received dish and order label. If you cannot provide it, a person can review the case.');
+   if(f.selectedIssue==='damaged_packaging')return say('A photo helps assess visible damage. If it is unavailable or unclear, a person can review your details.');
+   return say('Use the evidence options shown in this case.');
+  case 'next_step':return f.screen==='review'?f.reviewEvidenceRequested?say('The reviewer requested more evidence. Use the options shown above.'):say('Your case is queued. You can select Notify me or add a message while you wait.'):f.screen==='resolution'?say('Please confirm whether your problem was solved.'):f.screen==='denied'?say('You can appeal this decision for human review.'):say(dedicatedPrompt(f));
+  case 'add_context':return f.screen==='review'?say('Yes. Add your details here and they will be saved for the reviewer.'):say('Yes. You can add details in this chat; choose Talk to a person if you need a reviewer.');
+  case 'appeal':return f.screen==='denied'?say('You can appeal this decision for human review.'):f.screen==='review'?say('Your case is already with a reviewer in this demo.'):say('An appeal is available after a denied decision.');
+  case 'privacy':return say(FAQ_COPY.privacy!);
+  case 'out_of_scope':return say(OUT_OF_SCOPE);
+  case 'refund':return f.screen==='resolution'||f.confirmed?supportQuestionReply(f,'refund_amount',lang):f.screen==='denied'?supportQuestionReply(f,'decision_reason',lang):say('Refunds are simulated. No refund has been approved yet; there is no refund ETA.');
+  case 'unknown':return say(NO_VERIFIED_ANSWER);
+ }
+}
+function reviewQuestion(s:ChatSession,note:string,advisory?:AdvisoryResult,ui:UiLanguage='en'):ChatSession|undefined {
+ // Safety escalation stays above this read-only helper in the transition.
+ const a=advisory?.status==='valid'?advisory.advisory:undefined;
+ const known=localSupportTopic(note);
+ const topic=sensitiveDemoText(note)?undefined:known??(a?.supportTopic==='out_of_scope'?'out_of_scope':a&&a.confidence>=DEMO_CONFIG.minConfidence?a.supportTopic:undefined);
+ if(!sensitiveDemoText(note)&&!topic&&!isSupportQuestion(note))return undefined;
+ const lang=detectLanguage(note,s.replyLanguage??ui);
+ const answer=sensitiveDemoText(note)?tr(PRIVATE_TEXT,lang):supportQuestionReply(s.flow,topic??'unknown',lang)??tr(NO_VERIFIED_ANSWER,lang);
+ const safeNote=sensitiveDemoText(note)?'[Personal information omitted]':note;
+ return addMessage(addMessage({...s,replyLanguage:lang},'customer',safeNote,{literal:true}),'assistant',answer,{literal:true});
+}
 // All transitions are local and rule-driven. Text is retained but never treated as verified evidence.
 export function chatTransition(s: ChatSession, action: ChatAction, input = '', advisory?:AdvisoryResult, ui:UiLanguage='en', ledger:RefundEntry[]=[], ops:SafetyOps=emptyOps): ChatSession {
   let f=s.flow;
@@ -489,6 +533,7 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
   }
   if(action==='safety_note'&&f.screen==='review'&&f.safetyResult){
     const note=input.trim().slice(0,500);if(!note)return s;
+    if(!classifySafetyText(note)){const answer=reviewQuestion(s,note,advisory,ui);if(answer)return answer;}
     const next=withEvent({...f,safetyNote:((f.safetyNote??'')+' '+note).trim().slice(0,1000)},'safety_note','Additional concern details provided');
     const withNote=addMessage({...s,flow:next,replyLanguage:detectLanguage(note,s.replyLanguage??ui)},'customer',note,{literal:true});
     const concern=classifySafetyText(note);
@@ -497,7 +542,8 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
   }
   if(action==='review_note'&&f.screen==='review'){
     const note=input.trim().slice(0,500);if(!note)return s;
-    if(f.safetyResult)return chatTransition(s,'safety_note',note,undefined,ui,ledger,ops);
+    if(f.safetyResult)return chatTransition(s,'safety_note',note,advisory,ui,ledger,ops);
+    if(!classifySafetyText(note)){const answer=reviewQuestion(s,note,advisory,ui);if(answer)return answer;}
     const next=withEvent(f.selectedIssue==='unknown'?{...f,reviewEvidenceRequested:false}:f,'reviewer_context_note','Additional customer details provided');
     const withNote=addMessage({...s,flow:next,replyLanguage:detectLanguage(note,s.replyLanguage??ui)},'customer',note,{literal:true});
     const concern=classifySafetyText(note);
@@ -542,9 +588,10 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
     const topic=localSupportTopic(text)??(a?.supportTopic==='out_of_scope'?'out_of_scope':a&&a.confidence>=DEMO_CONFIG.minConfidence?a.supportTopic:undefined);
     if(sensitiveDemoText(text)||topic==='out_of_scope'){
       const message=sensitiveDemoText(text)?PRIVATE_TEXT:OUT_OF_SCOPE;
-      return active?clarificationForDedicatedText(withText,message):addMessage(withText,'assistant',message);
+      return addMessage(withText,'assistant',message);
     }
-    if(topic&&FAQ_COPY[topic])return addMessage(withText,'assistant',FAQ_COPY[topic]!);
+    if(topic){const answer=supportQuestionReply(f,topic,lang);if(answer)return addMessage(withText,'assistant',answer,{literal:true});}
+    if(isSupportQuestion(text))return addMessage(withText,'assistant',tr(NO_VERIFIED_ANSWER,lang),{literal:true});
     if(active&&(f.safetyStep==='intake'||f.safetyStep==='photo')){
       // Unclassified safety concern can still reach a person, but acknowledgement is not a human request.
       if(f.safetyStep==='photo'){
@@ -932,10 +979,10 @@ function OutcomeCard({message,flow}:{message:ChatMessage;flow:CustomerFlow}) {
   if(message.outcome==='denied') return <div className="chat-outcome chat-denial"><strong>{t('Refund not approved')}</strong><p>{t(d?.explanation??"")}</p><small>{t("Checked: verified demo order and prior refund record.")}</small><small>{t("Policy clause")} {d?.clauseId} · {t("Demo")}</small><p>{t('A person reviews every appeal.')}</p></div>;
   if(flow.safetyResult){
     const p0=flow.safetyResult.tier==='P0'&&!flow.safetyRerouted;
-    return <div className="chat-outcome chat-queue"><strong>{t(flow.safetyRerouted?'Standard human review':p0?'P0 · Priority specialist review':'P1 · Priority safety review')}</strong><p>{t(d?.explanation??'')}</p><p>{t('Concern')}: {t(flow.safetyResult.concern==='spoiled'&&flow.cakeConcern==='spoiled'?customerIssueLabel(flow):safetyLabel(flow.safetyResult.concern))}</p><small>{t(flow.safetyRerouted?'Standard review · Wait unavailable':p0?'Under 30 seconds (demo target)':'5–10 min (demo target)')}</small><p>{t('No real support request has been sent.')}</p>{p0&&<p>{t('If you are in immediate danger, contact local emergency services. This demo cannot arrange emergency help.')}</p>}{['dietary','egg_health'].includes(flow.safetyResult.concern)&&!flow.safetyResult.duplicate&&<p>{t('Proposed specialist-reviewed full affected-item refund')}: ₹{missingAmount(flow)}</p>}<small>{t('Case')} {customerCaseRef(flow)} · {t("Routing reason")}: {d?.reasonCode}</small><details className="chat-timeline"><summary>{t('View case timeline')}</summary>{flow.events.map(e=><div key={e.id}><time>{e.time}</time><span>{t(e.label)}</span></div>)}</details></div>;
+    return <div className="chat-outcome chat-queue"><strong>{t(flow.safetyRerouted?'Standard human review':p0?'P0 · Priority specialist review':'P1 · Priority safety review')}</strong><p>{t(d?.explanation??'')}</p><p>{t('Concern')}: {t(flow.safetyResult.concern==='spoiled'&&flow.cakeConcern==='spoiled'?customerIssueLabel(flow):safetyLabel(flow.safetyResult.concern))}</p><small>{t(reviewWaitLabel(flow))}</small><p>{t('No real support request has been sent.')}</p>{p0&&<p>{t('If you are in immediate danger, contact local emergency services. This demo cannot arrange emergency help.')}</p>}{['dietary','egg_health'].includes(flow.safetyResult.concern)&&!flow.safetyResult.duplicate&&<p>{t('Proposed specialist-reviewed full affected-item refund')}: ₹{missingAmount(flow)}</p>}<small>{t('Case')} {customerCaseRef(flow)} · {t("Routing reason")}: {d?.reasonCode}</small><details className="chat-timeline"><summary>{t('View case timeline')}</summary>{flow.events.map(e=><div key={e.id}><time>{e.time}</time><span>{t(e.label)}</span></div>)}</details></div>;
   }
   const safety=d?.action==='urgent_human';
-  return <div className="chat-outcome chat-queue"><strong>{t(safety?'Priority specialist review':'Review requested')}</strong><p>{t(d?.explanation??"")}</p><p>{t("Your case details and messages are retained locally in this demo, so you would not need to repeat them.")}</p><small>{safety?t("Priority queue · Wait unavailable"):t(['missing_item','damaged_packaging','wrong_item'].includes(flow.selectedIssue)?'10–15 min (demo target)':'About 20 min (demo assumption)')}</small><small>{t("Case")} {customerCaseRef(flow)} · {t("Rule")} {d?.ruleNumber}</small><small>{t("Routing reason")}: {d?.reasonCode}</small>{safety&&flow.wrongDietary&&<><p><b>{t('P0 dietary priority · No AI verification')}</b></p><p>{t('Proposed specialist-reviewed full affected-item refund')}: ₹{missingAmount(flow)}</p><small>{t('No refund has been issued yet.')}</small></>}{safety&&<p>{t('If you are in immediate danger, contact local emergency services. This demo cannot arrange emergency help.')}</p>}<small>{t('No real support request has been sent.')}</small><details className="chat-timeline"><summary>{t('View case timeline')}</summary>{flow.events.filter(e=>!['clarification_unsuccessful','clarification_reply'].includes(e.type)).map(e=><div key={e.id}><time>{e.time}</time><span>{t(e.label)}</span></div>)}</details></div>;
+  return <div className="chat-outcome chat-queue"><strong>{t(safety?'Priority specialist review':'Review requested')}</strong><p>{t(d?.explanation??"")}</p><p>{t("Your case details and messages are retained locally in this demo, so you would not need to repeat them.")}</p><small>{t(reviewWaitLabel(flow))}</small><small>{t("Case")} {customerCaseRef(flow)} · {t("Rule")} {d?.ruleNumber}</small><small>{t("Routing reason")}: {d?.reasonCode}</small>{safety&&flow.wrongDietary&&<><p><b>{t('P0 dietary priority · No AI verification')}</b></p><p>{t('Proposed specialist-reviewed full affected-item refund')}: ₹{missingAmount(flow)}</p><small>{t('No refund has been issued yet.')}</small></>}{safety&&<p>{t('If you are in immediate danger, contact local emergency services. This demo cannot arrange emergency help.')}</p>}<small>{t('No real support request has been sent.')}</small><details className="chat-timeline"><summary>{t('View case timeline')}</summary>{flow.events.filter(e=>!['clarification_unsuccessful','clarification_reply'].includes(e.type)).map(e=><div key={e.id}><time>{e.time}</time><span>{t(e.label)}</span></div>)}</details></div>;
 }
 function ChatBubble({message,flow}:{message:ChatMessage;flow:CustomerFlow}) {
   const t=useCopy(); const ui=useContext(LanguageContext);
@@ -978,7 +1025,6 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
   const [busy,setBusy]=useState(false);
   const [pendingText,setPendingText]=useState('');
   const live=aiEnabled();
-  const [lastAI,setLastAI]=useState<AdvisoryResult['status']>('demo');
   const textAICalls=useRef(0);
   const requestVersion=useRef(0);
   useEffect(()=>()=>{requestVersion.current++;},[]);
@@ -1007,23 +1053,23 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       setBusy(true);
       const result=await getAdvisory({mode:'wrong_item',text:'Customer reports a different item.',issue:flow.selectedIssue,item:order.item,orderId:order.order,menu:wrongMenu(order.item),language:session.replyLanguage??language,photo:flow.wrongCapture.image,consent:true});
       if(version!==requestVersion.current)return;
-      setBusy(false);setLastAI(result.status);commit(action,text,result);return;
+      setBusy(false);commit(action,text,result);return;
     }
     if(action==='pack_verify'&&live&&flow.packCapture?.source==='live'&&flow.packCapture.consent&&flow.packCapture.screen==='clear'){
       setBusy(true);
       const result=await getAdvisory({mode:'packaging',text:'Claimed packaging severity: '+flow.packSeverity,issue:flow.selectedIssue,item:order.item,language:session.replyLanguage??language,photo:flow.packCapture.image,consent:true});
       if(version!==requestVersion.current)return;
-      setBusy(false);setLastAI(result.status);commit(action,text,result);return;
+      setBusy(false);commit(action,text,result);return;
     }
-    if(live&&action==='text'&&flow.screen==='evidence'&&textAICalls.current<2&&!flow.safetyStep&&!flow.safetyResult&&flow.selectedIssue!=='food_safety'&&shouldCallTextAdvisory(text??'',flow.selectedIssue)){
+    if(live&&(action==='text'||action==='review_note')&&['evidence','review','resolution','denied'].includes(flow.screen)&&textAICalls.current<2&&!flow.safetyStep&&!flow.safetyResult&&flow.selectedIssue!=='food_safety'&&shouldCallTextAdvisory(text??'',flow.selectedIssue)){
       textAICalls.current++;
       setBusy(true);setPendingText(text??'');
       const result=await getAdvisory({mode:'text',text:text??'',issue:flow.selectedIssue,item:order.item,language:session.replyLanguage??language});
       if(version!==requestVersion.current)return;
-      setBusy(false);setPendingText('');setLastAI(result.status);commit(action,text,result);
+      setBusy(false);setPendingText('');commit(action,text,result);
     }else commit(action,text);
   };
-  const setNewSession=(s:ChatSession)=>{textAICalls.current=0;setLastAI('demo');archiveDemoCase(session);requestVersion.current++;setBusy(false);setPendingText('');setDraft('');setAttachmentOpen(true);setMissingQty(1);setSafetyCameraOpen(false);setPackSeverity('');setPackSeal('');setReviewSeal('');setView(makeChatPresentation(s));};
+  const setNewSession=(s:ChatSession)=>{textAICalls.current=0;archiveDemoCase(session);requestVersion.current++;setBusy(false);setPendingText('');setDraft('');setAttachmentOpen(true);setMissingQty(1);setSafetyCameraOpen(false);setPackSeverity('');setPackSeal('');setReviewSeal('');setView(makeChatPresentation(s));};
   useEffect(()=>{if(ready&&flow.screen==='evidence'&&!flow.safetyStep&&flow.missingStep==='ping'&&!busy){const id=window.setTimeout(()=>commit('missing_ping'),2500);return ()=>window.clearTimeout(id);}},[ready,flow.screen,flow.missingStep,busy,view]);
   useEffect(()=>{if(ready&&flow.screen==='evidence'&&!flow.safetyStep&&flow.packStep==='verify'&&!busy){const id=window.setTimeout(()=>dispatch('pack_verify'),1200);return ()=>window.clearTimeout(id);}},[ready,flow.screen,flow.packStep,busy,view]);
   useEffect(()=>{if(ready&&flow.screen==='evidence'&&!flow.safetyStep&&flow.wrongStep==='verify'&&!busy){const id=window.setTimeout(()=>dispatch('wrong_verify'),1200);return ()=>window.clearTimeout(id);}},[ready,flow.screen,flow.wrongStep,busy,view]);
@@ -1132,15 +1178,12 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       {ready&&flow.confirmed&&<>{(['missing_item','damaged_packaging','wrong_item'].includes(flow.selectedIssue)||flow.safetyResult)&&flow.resolvedAt&&Date.now()-flow.resolvedAt<=24*60*60*1000&&<Secondary onClick={()=>dispatch('human')}>{t('Reopen within 24 hours')}</Secondary>}<Secondary onClick={reset}>{t('Back to orders')}</Secondary></>}
     </div>
     <div className="chat-bottom">
-      {flow.screen==='review'&&<p className="chat-terminal">{t('Human review queued · Demo only')}</p>}
       {terminal?<p className="chat-terminal">{t(flow.confirmed?'Customer-confirmed resolution':flow.reviewEvidenceRequested?'Awaiting your evidence · Human team':'Human review queued · Demo only')}</p>:<form className="chat-composer" onSubmit={e=>{e.preventDefault();send();}}>
         {pending&&<button type="button" onClick={()=>setAttachmentOpen(v=>!v)} className="chat-icon-button chat-paperclip" aria-label={t("Show sample attachment")} aria-expanded={attachmentOpen}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5 12 20.5a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4.2 4.2l-9 9a1.5 1.5 0 0 1-2.1-2.1l8-8"/></svg></button>}
         <textarea rows={2} className="chat-draft" aria-label={t("Type your message...")} placeholder={t(flow.screen==='review'?'Add details for the reviewer':'Type your message...')} value={draft} maxLength={500} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send();}}}/>
         <button className="chat-send" type="submit" disabled={!ready||busy||!draft.trim()} aria-label={t("Send message")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="m22 2-11 11"/></svg></button>
       </form>}
-      {!terminal&&(!ready||busy)&&<p className="chat-draft-hint" role="status">{t('You can type now. Send after the reply.')}</p>}
-      <small>{t(busy?'Checking with AI…':live?(lastAI==='valid'?'AI advisory received · Rules decide':lastAI==='unavailable'?'AI unavailable · Safe fallback':'AI on demand · Rules decide'):'Demo replies · Live AI not connected')}</small>
-      {live&&!terminal&&<small>{t('Synthetic details only. Unusual messages may be sent to AI; never share personal data.')}</small>}
+      {live&&!terminal&&<small>{t('AI may process messages. No personal data.')}</small>}
     </div>
   </main>;
 }
