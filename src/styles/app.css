@@ -444,10 +444,12 @@ textarea::placeholder { color: var(--color-secondary-500); }
 .chat-attachment textarea,.decision-card textarea {display:block;width:100%;min-height:72px;padding:12px;border:1px solid var(--color-neutral-300);border-radius:10px;resize:vertical;font:inherit;background:#fff;color:var(--color-neutral-950);}
 .chat-attachment input[type="checkbox"],.decision-card input[type="checkbox"] {width:18px;height:18px;accent-color:var(--color-primary-600);vertical-align:middle;cursor:pointer;}
 .decision-card label {line-height:1.5;}
-.profile-dropdown[hidden],.profile-history[hidden] {display:none !important;}
-.profile-history {border:1px solid var(--color-neutral-200);border-radius:12px;background:#fff;margin:8px 0 12px;padding:10px 12px;}
-.profile-history summary {font-size:14px;font-weight:650;cursor:pointer;color:var(--color-neutral-800);}
-.profile-history summary span {float:right;color:var(--color-neutral-500);}
-.profile-history ul {list-style:none;display:grid;gap:6px;padding:0;margin:8px 0 0;}
-.profile-history li button {display:grid;gap:3px;text-align:left;width:100%;background:var(--color-neutral-50);border:1px solid var(--color-neutral-200);border-radius:8px;padding:10px;font:inherit;color:var(--color-neutral-900);cursor:pointer;}
-.profile-history li button span {font-size:12px;color:var(--color-neutral-600);}
+.profile-dropdown[hidden] {display:none !important;}
+.profile-cases-control {display:flex;justify-content:flex-end;margin:-4px 0 8px;}
+.profile-cases-trigger {appearance:none;background:transparent;border:0;padding:8px 0 8px 12px;color:var(--color-primary-700);font:inherit;font-size:14px;font-weight:650;cursor:pointer;min-height:36px;}
+.profile-cases-trigger:focus-visible {outline:2px solid var(--color-primary-700);outline-offset:2px;border-radius:4px;}
+.profile-cases-list {list-style:none;display:grid;gap:8px;margin:0;padding:0;max-height:min(52dvh,360px);overflow-y:auto;}
+.profile-cases-list li button {display:grid;gap:4px;text-align:left;width:100%;background:var(--color-neutral-50);border:1px solid var(--color-neutral-200);border-radius:10px;padding:12px;font:inherit;cursor:pointer;}
+.profile-cases-list li button span {font-size:14px;color:var(--color-neutral-600);}
+.profile-cases-list li button:focus-visible {outline:2px solid var(--color-primary-700);outline-offset:-2px;}
+
