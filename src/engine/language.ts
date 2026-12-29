@@ -359,6 +359,14 @@ Object.assign(copy,{
     "कोई वास्तविक सहायता अनुरोध नहीं भेजा गया है।",
     "Koi real support request nahi bheji gayi hai."
   ],
+  "A reviewer has not been requested yet. Typical wait if requested:": [
+    "अभी समीक्षक का अनुरोध नहीं हुआ है। अनुरोध करने पर सामान्य प्रतीक्षा समय:",
+    "Abhi reviewer request nahi hui hai. Request karne par aam taur par wait:"
+  ],
+  "Choose Talk to a person to request one.": [
+    "अनुरोध करने के लिए व्यक्ति से बात करने का विकल्प चुनें।",
+    "Request karne ke liye Talk to a person select karein."
+  ],
   "A reviewer has not been requested yet. Choose Talk to a person to request one.": [
     "अभी किसी समीक्षक का अनुरोध नहीं किया गया है। व्यक्ति से बात करने का विकल्प चुनें।",
     "Abhi reviewer request nahi hui hai. Talk to a person select karein."
