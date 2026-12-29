@@ -232,6 +232,8 @@ Object.assign(copy,{
  'Refund cap reached':['रिफंड सीमा पूरी'],
  'New customer':['नया ग्राहक'],
  'Customer history':['ग्राहक का इतिहास'],
+ 'My cases':['मेरी शिकायतें'],
+ 'Close':['बंद करें'],
  'High trust':['उच्च भरोसा'],'Medium trust':['मध्यम भरोसा'],'Low trust':['कम भरोसा'],
  'Demo trust score':['डेमो भरोसा स्कोर'],
  'Lifetime orders':['कुल ऑर्डर'],'Recent orders':['हाल के ऑर्डर'],'Recent refunds':['हाल के रिफंड'],
