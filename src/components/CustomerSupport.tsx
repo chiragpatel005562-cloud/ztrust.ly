@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { decide, DEMO_CONFIG } from '../engine/decide';
 import type { CaseState, Decision } from '../engine/decide';
-import { aiConfigured, aiEnabled, setAIAccessCode, verifyAIConnection, detectLanguage, localIntent, explicitHumanRequest, localComplaintIssue, getAdvisory, type Language, type AdvisoryResult } from '../engine/aiAssist';
+import { aiEnabled, detectLanguage, localIntent, explicitHumanRequest, localComplaintIssue, localSupportTopic, shouldCallTextAdvisory, sensitiveDemoText, getAdvisory, type SupportTopic, type Language, type AdvisoryResult } from '../engine/aiAssist';
 import { tr, type UiLanguage } from '../engine/language';
 const LanguageContext=createContext<UiLanguage>('en');
 const useCopy=()=>{const lang=useContext(LanguageContext);return (text:string)=>tr(text,lang);};
@@ -403,7 +403,7 @@ function dedicatedPrompt(f:CustomerFlow):string {
  if(f.selectedIssue==='wrong_item')return f.wrongStep==='dietary'?'Select the dietary safety answer below.':f.wrongStep==='camera'?'Use the recorded sample, open your camera, or skip to review.':'Please wait while we check the label and dish.';
  return 'Use the options below to continue.';
 }
-function clarificationForDedicatedText(s:ChatSession):ChatSession{
+function clarificationForDedicatedText(s:ChatSession,prompt?:string):ChatSession{
  const f=s.flow;
  // At most two unhandled follow-ups; a normal acknowledgement or a valid structured step is not verification.
  const count=(s.intakeUnclearCount??0)+1;
@@ -411,8 +411,17 @@ function clarificationForDedicatedText(s:ChatSession):ChatSession{
   const d:Decision={action:'human_review',ruleNumber:4,reasonCode:'LIMIT_REACHED',clauseId:null,explanation:"We couldn't confirm the details after two clarification rounds. A person will review your case."};
   return nextAssistant({...s,intakeUnclearCount:count,flow:withEvent({...f,screen:'review',decision:d,questions:DEMO_CONFIG.maxClarifications,failures:DEMO_CONFIG.maxClarifications,confirmed:false},'human_queued',d.explanation)});
  }
- return addMessage({...s,intakeUnclearCount:count,flow:withEvent(f,'clarification_asked','Guided clarification: '+dedicatedPrompt(f))},'assistant',dedicatedPrompt(f));
+ return addMessage({...s,intakeUnclearCount:count,flow:withEvent(f,'clarification_asked','Guided clarification: '+(prompt??dedicatedPrompt(f)))},'assistant',prompt??dedicatedPrompt(f));
 }
+const OUT_OF_SCOPE='I can help only with this simulated food order and support case. Please use the options below or talk to a person.';
+const PRIVATE_TEXT='Please do not share personal details in this demo. Use synthetic order information only.';
+const FAQ_COPY:Partial<Record<SupportTopic,string>>={
+ refund:'Refunds are simulated. The rules check order details, eligibility and previous refunds. The decision card shows the amount and reason when available.',
+ evidence:'Use the evidence options shown in this case. Photos are optional or required by the simulated concern flow; AI photo analysis is advisory only.',
+ review:'A person can review the context already shared. Any wait estimate is a demo assumption, not a guaranteed service time.',
+ appeal:'If a decision is not approved, use Appeal this decision. A person will review the case.',
+ privacy:'Use synthetic order details and staged photos only. Unusual messages may be checked by AI; a photo is sent only with your consent.'
+};
 // All transitions are local and rule-driven. Text is retained but never treated as verified evidence.
 export function chatTransition(s: ChatSession, action: ChatAction, input = '', advisory?:AdvisoryResult, ui:UiLanguage='en', ledger:RefundEntry[]=[], ops:SafetyOps=emptyOps): ChatSession {
   let f=s.flow;
@@ -529,6 +538,13 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
         return finishSafety(withText,f.safetyConcern??'other',safetyQuantity(f),ledger,ops,true);
       return nextAssistant({...withText,flow:requestCustomerHuman(f)});
     }
+    // Fixed scope responses; the provider never supplies a customer-facing answer.
+    const topic=localSupportTopic(text)??(a?.supportTopic==='out_of_scope'?'out_of_scope':a&&a.confidence>=DEMO_CONFIG.minConfidence?a.supportTopic:undefined);
+    if(sensitiveDemoText(text)||topic==='out_of_scope'){
+      const message=sensitiveDemoText(text)?PRIVATE_TEXT:OUT_OF_SCOPE;
+      return active?clarificationForDedicatedText(withText,message):addMessage(withText,'assistant',message);
+    }
+    if(topic&&FAQ_COPY[topic])return addMessage(withText,'assistant',FAQ_COPY[topic]!);
     if(active&&(f.safetyStep==='intake'||f.safetyStep==='photo')){
       // Unclassified safety concern can still reach a person, but acknowledgement is not a human request.
       if(f.safetyStep==='photo'){
@@ -961,18 +977,9 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
   const [reviewSeal,setReviewSeal]=useState<Seal|''>('');
   const [busy,setBusy]=useState(false);
   const [pendingText,setPendingText]=useState('');
-  const [live,setLive]=useState(aiEnabled);
+  const live=aiEnabled();
   const [lastAI,setLastAI]=useState<AdvisoryResult['status']>('demo');
-  const [code,setCode]=useState('');
-  const [connecting,setConnecting]=useState(false);
-  const [connectionMessage,setConnectionMessage]=useState('');
-  const connectAI=async()=>{
-   if(connecting||!code.trim())return;
-   setConnecting(true);setConnectionMessage('');
-   const result=await verifyAIConnection(code);
-   setConnecting(false);setCode('');setLive(result.status==='valid');setLastAI(result.status);
-   setConnectionMessage(result.status==='valid'?'Live Gemini connection verified.':'Connection test failed. Check the endpoint, access code and server secrets.');
-  };
+  const textAICalls=useRef(0);
   const requestVersion=useRef(0);
   useEffect(()=>()=>{requestVersion.current++;},[]);
   const [attachmentOpen,setAttachmentOpen]=useState(true);
@@ -995,45 +1002,28 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
     if(busy&&!urgent)return;
     const version=++requestVersion.current;
     if(urgent){setBusy(false);setPendingText('');commit(action,text);return;}
-    if(action==='safety_other'){
-      commit(action,text);
-      try{const data=JSON.parse(text??'');const note=typeof data.note==='string'?data.note.trim():'';
-        if(live&&data.consent===true&&note&&!data.explicit&&!classifySafetyText(note)){
-          const result=await getAdvisory({mode:'safety_triage',text:note.slice(0,500),issue:'food_safety',item:order.item,language:detectLanguage(note,language)});
-          if(version!==requestVersion.current)return;
-          setLastAI(result.status);
-          if(result.status==='valid')setView(current=>{
-            if(customerCaseRef(current.session.flow)!==customerCaseRef(flow)||current.session.flow.safetyResult?.concern!=='other')return current;
-            const next=chatTransition(current.session,'safety_advisory','',result,language,loadRefunds(),loadSafetyOps());
-            if(next===current.session)return current;
-            if(next.flow.safetyConcern&&next.flow.safetyConcern!==current.session.flow.safetyConcern)recordSafetyReport(order.order,next.flow.safetyConcern);
-            return next.messages.length===current.session.messages.length?{...current,session:next}:{session:next,shown:current.session.messages.length,ready:false,streamedWords:0};
-          });
-        }
-      }catch{/* Silent advisory is optional; local safety route already recorded. */}
-      return;
-    }
+    if(action==='safety_other'){commit(action,text);return;}
     if(action==='wrong_verify'&&live&&flow.wrongCapture?.source==='live'&&flow.wrongCapture.consent&&flow.wrongCapture.screen==='clear'){
       setBusy(true);
-      const result=await getAdvisory({mode:'wrong_item',text:'Customer reports a different item.',issue:flow.selectedIssue,item:order.item,orderId:order.order,menu:wrongMenu(order.item),language:session.replyLanguage??language,photo:flow.wrongCapture.image});
+      const result=await getAdvisory({mode:'wrong_item',text:'Customer reports a different item.',issue:flow.selectedIssue,item:order.item,orderId:order.order,menu:wrongMenu(order.item),language:session.replyLanguage??language,photo:flow.wrongCapture.image,consent:true});
       if(version!==requestVersion.current)return;
       setBusy(false);setLastAI(result.status);commit(action,text,result);return;
     }
     if(action==='pack_verify'&&live&&flow.packCapture?.source==='live'&&flow.packCapture.consent&&flow.packCapture.screen==='clear'){
       setBusy(true);
-      const result=await getAdvisory({mode:'packaging',text:'Claimed packaging severity: '+flow.packSeverity,issue:flow.selectedIssue,item:order.item,language:session.replyLanguage??language,photo:flow.packCapture.image});
+      const result=await getAdvisory({mode:'packaging',text:'Claimed packaging severity: '+flow.packSeverity,issue:flow.selectedIssue,item:order.item,language:session.replyLanguage??language,photo:flow.packCapture.image,consent:true});
       if(version!==requestVersion.current)return;
       setBusy(false);setLastAI(result.status);commit(action,text,result);return;
     }
-    if(live&&(action==='text'||action==='photo')&&!flow.safetyStep&&!flow.safetyResult&&flow.selectedIssue!=='food_safety'&&flow.selectedIssue!=='unknown'){
+    if(live&&action==='text'&&flow.screen==='evidence'&&textAICalls.current<2&&!flow.safetyStep&&!flow.safetyResult&&flow.selectedIssue!=='food_safety'&&shouldCallTextAdvisory(text??'',flow.selectedIssue)){
+      textAICalls.current++;
       setBusy(true);setPendingText(text??'');
-      const result=await getAdvisory({mode:action==='photo'?'photo':'text',text:text??'',issue:flow.selectedIssue,item:order.item,language:session.replyLanguage??language,...(action==='photo'?{photo:receivedPhoto(flow)}:{})});
+      const result=await getAdvisory({mode:'text',text:text??'',issue:flow.selectedIssue,item:order.item,language:session.replyLanguage??language});
       if(version!==requestVersion.current)return;
-      setBusy(false);setPendingText('');setLastAI(result.status);
-      commit(action,text,result);
+      setBusy(false);setPendingText('');setLastAI(result.status);commit(action,text,result);
     }else commit(action,text);
   };
-  const setNewSession=(s:ChatSession)=>{archiveDemoCase(session);requestVersion.current++;setBusy(false);setPendingText('');setDraft('');setAttachmentOpen(true);setMissingQty(1);setSafetyCameraOpen(false);setPackSeverity('');setPackSeal('');setReviewSeal('');setView(makeChatPresentation(s));};
+  const setNewSession=(s:ChatSession)=>{textAICalls.current=0;setLastAI('demo');archiveDemoCase(session);requestVersion.current++;setBusy(false);setPendingText('');setDraft('');setAttachmentOpen(true);setMissingQty(1);setSafetyCameraOpen(false);setPackSeverity('');setPackSeal('');setReviewSeal('');setView(makeChatPresentation(s));};
   useEffect(()=>{if(ready&&flow.screen==='evidence'&&!flow.safetyStep&&flow.missingStep==='ping'&&!busy){const id=window.setTimeout(()=>commit('missing_ping'),2500);return ()=>window.clearTimeout(id);}},[ready,flow.screen,flow.missingStep,busy,view]);
   useEffect(()=>{if(ready&&flow.screen==='evidence'&&!flow.safetyStep&&flow.packStep==='verify'&&!busy){const id=window.setTimeout(()=>dispatch('pack_verify'),1200);return ()=>window.clearTimeout(id);}},[ready,flow.screen,flow.packStep,busy,view]);
   useEffect(()=>{if(ready&&flow.screen==='evidence'&&!flow.safetyStep&&flow.wrongStep==='verify'&&!busy){const id=window.setTimeout(()=>dispatch('wrong_verify'),1200);return ()=>window.clearTimeout(id);}},[ready,flow.screen,flow.wrongStep,busy,view]);
@@ -1056,19 +1046,7 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
        onResume={id=>{const c=cases.find(row=>row.flow.personaId===persona&&customerCaseRef(row.flow)===id);if(c)setNewSession(c);}}/>
       {cycleResetFailed&&<p role="alert" className="page-subtitle">{language==='hi'?'डेमो सेशन रीसेट नहीं हो पाया। फिर कोशिश करें।':'Could not reset the simulated session. Please try again.'}</p>}
       <div className="polish-order-list">{Object.values(CUSTOMER_ORDERS).map(o=><OrderCard key={o.id} order={customerOrder({caseId:o.id,personaId:persona})} onHelp={()=>{const id=persona??DEFAULT_DEMO_CUSTOMER;const next=startNextDemoCase(o.id,id);if(!next){setCycleResetFailed(true);return;}setCycleResetFailed(false);setNewSession(next);}}/>)}</div>
-      <details className="demo-ai-panel">
 
-        <summary><span>{t('AI connection')}</span><span className={'demo-ai-status '+(live?'is-connected':'')}>{t(live?'Verified live AI':aiConfigured()?'Not connected':'Demo mode')}</span></summary>
-        <div className="demo-ai-body">
-         <p>{t('AI assists with language, text triage and consented camera analysis. Rules decide refunds.')}</p>
-         {!aiConfigured()?<p>{t('Live AI endpoint is not configured. All sample workflows remain available.')}</p>:live?<Secondary onClick={()=>{setAIAccessCode('');setLive(false);setLastAI('demo');setConnectionMessage('');}}>{t('Disable live AI')}</Secondary>:<>
-          <small>{t('Private AI demo: only use synthetic complaint text and sample photos. They are sent to the AI provider when enabled.')}</small>
-          <input type="password" autoComplete="off" value={code} onChange={e=>setCode(e.target.value)} placeholder={t('Enter private demo access code')} aria-label={t('Enter private demo access code')} disabled={connecting}/>
-          <Primary disabled={connecting||code.trim().length<24} onClick={connectAI}>{t(connecting?'Testing AI connection…':'Test connection & enable AI')}</Primary>
-         </>}
-         {connectionMessage&&<p role="status">{t(connectionMessage)}</p>}
-        </div>
-      </details>
     </CustomerShell>;
   }
   if(flow.screen==='issue') return <CustomerShell title="Report an issue" subtitle="Choose what went wrong with your order." onBack={reset}
@@ -1097,7 +1075,7 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       {session.messages.slice(0,shown).map((m,i)=><ChatBubble key={i} message={m} flow={flow}/>)}
       {busy&&pendingText&&<div className="chat-row chat-customer"><div className="chat-bubble"><div className="chat-text">{pendingText}</div></div></div>}{busy&&<ChatTyping/>}
       {!ready && session.messages[shown]?.role==='assistant'&&(streamedWords>0?<ChatStreaming text={partialChatText(view,language)} reviewer={session.messages[shown]?.kind==='reviewer'}/>:<ChatTyping/>)}
-      {ready&&active&&flow.safetyStep==='intake'&&<SafetyTriageCard t={t} qty={order.qty} liveAI={live} onChoose={(concern,qty)=>dispatch('safety_choose',JSON.stringify({concern,qty}))} onOther={(note,qty,explicit,consent)=>dispatch('safety_other',JSON.stringify({note,qty,explicit,consent}))}/>}
+      {ready&&active&&flow.safetyStep==='intake'&&<SafetyTriageCard t={t} qty={order.qty} liveAI={false} onChoose={(concern,qty)=>dispatch('safety_choose',JSON.stringify({concern,qty}))} onOther={(note,qty,explicit,consent)=>dispatch('safety_other',JSON.stringify({note,qty,explicit,consent}))}/>}
       {ready&&active&&flow.safetyStep==='photo'&&<SafetyCamera t={t} onCapture={e=>dispatch('safety_capture',JSON.stringify(e))} onSimulate={()=>dispatch('safety_simulate')} onSkip={()=>dispatch('safety_skip')}/>}
       {ready&&flow.screen==='review'&&flow.safetyResult&&<div className="chat-attachment">
         {flow.safetyResult.tier==='P0'&&!flow.safetyRerouted&&<><strong>{t(flow.safetyJoined?'Specialist accepted (demo)':'Priority specialist connection requested')}</strong><Secondary disabled={!!flow.safetyCallback} onClick={()=>dispatch('safety_callback')}>{t(flow.safetyCallback?'Callback preference saved':'Request callback (demo)')}</Secondary></>}
@@ -1161,7 +1139,8 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
         <button className="chat-send" type="submit" disabled={!ready||busy||!draft.trim()} aria-label={t("Send message")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="m22 2-11 11"/></svg></button>
       </form>}
       {!terminal&&(!ready||busy)&&<p className="chat-draft-hint" role="status">{t('You can type now. Send after the reply.')}</p>}
-      <small>{t(busy?'Checking with AI…':live?(lastAI==='valid'?'Gemini advisory received · Rules decide':lastAI==='unavailable'?'AI unavailable · Safe fallback':'AI requested · Rules decide'):'Demo replies · Live AI not connected')}</small>
+      <small>{t(busy?'Checking with AI…':live?(lastAI==='valid'?'AI advisory received · Rules decide':lastAI==='unavailable'?'AI unavailable · Safe fallback':'AI on demand · Rules decide'):'Demo replies · Live AI not connected')}</small>
+      {live&&!terminal&&<small>{t('Synthetic details only. Unusual messages may be sent to AI; never share personal data.')}</small>}
     </div>
   </main>;
 }
