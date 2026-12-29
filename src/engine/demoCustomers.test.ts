@@ -113,7 +113,7 @@ describe('V12 isolation, audit and visible history',()=>{
  it('fresh customer page shows six personas and all 12 persona-specific mixed orders',()=>{
   setupStorage();const html=renderToStaticMarkup(createElement(CustomerSupport));
   for(const p of DEMO_CUSTOMERS)expect(html).toContain(p.name);
-  expect(html).toContain('Aarav · Customer history');expect(html).toContain('ZP-841271');expect(html).toContain('Eggless Chocolate Cake');
+  expect(html).not.toContain('Aarav · Customer history');expect(html).not.toContain('My cases');expect(html).toContain('ZP-841271');expect(html).toContain('Eggless Chocolate Cake');
   expect(html).toContain('Demo mode');expect(html).not.toContain('Verified live AI');
  });
  it('reviewer renders customer identity, score, and independent order record',()=>{
