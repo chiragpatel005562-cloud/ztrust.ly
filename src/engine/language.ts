@@ -321,3 +321,154 @@ Object.assign(copy,{
 Object.assign(copy,{
  'Selected missing-item value':['चुने गए गायब आइटम का मूल्य','Selected missing item ki value'],
 });
+
+Object.assign(copy,{
+  "AI may process messages. No personal data.": [
+    "AI संदेश जांच सकता है। निजी जानकारी न दें।",
+    "AI messages check kar sakta hai. Personal data na dein."
+  ],
+  "Review requested. Estimated wait:": [
+    "समीक्षा का अनुरोध किया गया है। अनुमानित प्रतीक्षा:",
+    "Review request ho gayi hai. Estimated wait:"
+  ],
+  "10–15 min (demo target)": [
+    "10–15 मिनट (डेमो लक्ष्य)",
+    "10–15 min (demo target)"
+  ],
+  "About 20 min (demo assumption)": [
+    "लगभग 20 मिनट (डेमो अनुमान)",
+    "Lagbhag 20 min (demo assumption)"
+  ],
+  "Under 30 seconds (demo target)": [
+    "30 सेकंड से कम (डेमो लक्ष्य)",
+    "30 seconds se kam (demo target)"
+  ],
+  "5–10 min (demo target)": [
+    "5–10 मिनट (डेमो लक्ष्य)",
+    "5–10 min (demo target)"
+  ],
+  "Priority queue · Wait unavailable": [
+    "प्राथमिकता कतार · प्रतीक्षा समय उपलब्ध नहीं",
+    "Priority queue · wait time available nahi"
+  ],
+  "Standard review · Wait unavailable": [
+    "सामान्य समीक्षा · प्रतीक्षा समय उपलब्ध नहीं",
+    "Standard review · wait time available nahi"
+  ],
+  "No real support request has been sent.": [
+    "कोई वास्तविक सहायता अनुरोध नहीं भेजा गया है।",
+    "Koi real support request nahi bheji gayi hai."
+  ],
+  "A reviewer has not been requested yet. Choose Talk to a person to request one.": [
+    "अभी किसी समीक्षक का अनुरोध नहीं किया गया है। व्यक्ति से बात करने का विकल्प चुनें।",
+    "Abhi reviewer request nahi hui hai. Talk to a person select karein."
+  ],
+  "Your simulated case is resolved.": [
+    "आपका डेमो केस हल हो गया है।",
+    "Aapka simulated case resolve ho gaya hai."
+  ],
+  "A simulated refund is offered. Please confirm whether your problem was solved.": [
+    "डेमो रिफंड की पेशकश की गई है। बताएं क्या समस्या हल हुई।",
+    "Simulated refund offer hua hai. Batayein kya problem solve hui."
+  ],
+  "Refund not approved. You can appeal this decision.": [
+    "रिफंड मंजूर नहीं हुआ। आप अपील कर सकते हैं।",
+    "Refund approve nahi hua. Aap appeal kar sakte hain."
+  ],
+  "Your case is still being assessed.": [
+    "आपके केस की अभी जांच हो रही है।",
+    "Aapke case ki checking chal rahi hai."
+  ],
+  "Refund ETA 2–3 days (demo assumption)": [
+    "रिफंड का अनुमान 2–3 दिन (डेमो अनुमान)",
+    "Refund ETA 2–3 din (demo assumption)"
+  ],
+  "No real refund is transferred in this demo.": [
+    "इस डेमो में वास्तविक रिफंड नहीं भेजा जाता।",
+    "Is demo mein real refund transfer nahi hota."
+  ],
+  "No refund has been approved. You can appeal.": [
+    "कोई रिफंड स्वीकृत नहीं है। आप अपील कर सकते हैं।",
+    "Refund approve nahi hua. Aap appeal kar sakte hain."
+  ],
+  "Refunds are simulated. No refund has been approved yet; there is no refund ETA.": [
+    "रिफंड डेमो है। अभी रिफंड मंजूर नहीं हुआ है, इसलिए समय का अनुमान उपलब्ध नहीं है।",
+    "Refunds simulated hain. Abhi refund approve nahi hua, isliye ETA available nahi hai."
+  ],
+  "Simulated refund": [
+    "डेमो रिफंड",
+    "Simulated refund"
+  ],
+  "No refund amount has been approved yet. The reviewer or rules will decide from the case evidence.": [
+    "अभी रिफंड राशि मंजूर नहीं हुई है। केस के प्रमाण से नियम या समीक्षक निर्णय लेंगे।",
+    "Abhi refund amount approve nahi hua. Rules ya reviewer evidence ke hisaab se decide karenge."
+  ],
+  "There is no decision yet.": [
+    "अभी कोई निर्णय नहीं हुआ है।",
+    "Abhi koi decision nahi hua."
+  ],
+  "Your current evidence is already attached to the review. You can add details in this chat.": [
+    "आपके मौजूदा प्रमाण समीक्षा के साथ हैं। इस चैट में और जानकारी दे सकते हैं।",
+    "Aapka current evidence review ke saath hai. Yahin aur details add kar sakte hain."
+  ],
+  "A decision has been recorded. You can appeal or request a person if you disagree.": [
+    "निर्णय दर्ज है। असहमत होने पर अपील या मानव समीक्षा का अनुरोध कर सकते हैं।",
+    "Decision record ho gaya hai. Disagree ho to appeal ya person request karein."
+  ],
+  "Safety concerns can reach a specialist without a photo. Optional evidence can help the reviewer.": [
+    "सुरक्षा शिकायत बिना फोटो भी विशेषज्ञ तक पहुंच सकती है। वैकल्पिक प्रमाण मदद कर सकते हैं।",
+    "Safety concern bina photo bhi specialist tak ja sakta hai. Optional evidence reviewer ki help karega."
+  ],
+  "Missing-item claims use the selected quantity and seal status. No photo or paper bill is required.": [
+    "गायब आइटम की शिकायत में चुनी संख्या और सील की स्थिति का उपयोग होता है। फोटो या पेपर बिल जरूरी नहीं है।",
+    "Missing item ke liye quantity aur seal status chahiye. Photo ya paper bill zaroori nahi hai."
+  ],
+  "A photo helps compare the received dish and order label. If you cannot provide it, a person can review the case.": [
+    "फोटो से मिले खाने और ऑर्डर लेबल की तुलना में मदद मिलती है। फोटो न हो तो व्यक्ति समीक्षा कर सकता है।",
+    "Photo received dish aur label compare karne mein help karta hai. Photo nahi ho to person review kar sakta hai."
+  ],
+  "A photo helps assess visible damage. If it is unavailable or unclear, a person can review your details.": [
+    "फोटो से दिखाई देने वाली क्षति की जांच में मदद मिलती है। फोटो न हो या अस्पष्ट हो तो व्यक्ति विवरण देख सकता है।",
+    "Photo visible damage check karne mein help karta hai. Photo unavailable ya unclear ho to person review karega."
+  ],
+  "Use the evidence options shown in this case.": [
+    "केस में दिख रहे प्रमाण के विकल्प उपयोग करें।",
+    "Case mein dikh rahe evidence options use karein."
+  ],
+  "The reviewer requested more evidence. Use the options shown above.": [
+    "समीक्षक ने अधिक प्रमाण मांगे हैं। ऊपर के विकल्प इस्तेमाल करें।",
+    "Reviewer ne aur evidence manga hai. Upar ke options use karein."
+  ],
+  "Your case is queued. You can select Notify me or add a message while you wait.": [
+    "आपका केस कतार में है। इंतजार के दौरान Notify me चुनें या संदेश जोड़ें।",
+    "Case queue mein hai. Wait karte hue Notify me select karein ya message add karein."
+  ],
+  "Please confirm whether your problem was solved.": [
+    "बताएं क्या आपकी समस्या हल हुई।",
+    "Confirm karein kya problem solve hui."
+  ],
+  "You can appeal this decision for human review.": [
+    "मानव समीक्षा के लिए इस निर्णय पर अपील कर सकते हैं।",
+    "Human review ke liye is decision par appeal kar sakte hain."
+  ],
+  "Yes. Add your details here and they will be saved for the reviewer.": [
+    "हां। यहां जानकारी जोड़ें, वह समीक्षक के लिए सहेजी जाएगी।",
+    "Haan. Yahin details add karein, reviewer ke liye save ho jayengi."
+  ],
+  "Yes. You can add details in this chat; choose Talk to a person if you need a reviewer.": [
+    "हां। इसी चैट में जानकारी जोड़ें; समीक्षक चाहिए तो व्यक्ति से बात करने का विकल्प चुनें।",
+    "Haan. Isi chat mein details add karein; reviewer chahiye to Talk to a person select karein."
+  ],
+  "Your case is already with a reviewer in this demo.": [
+    "आपका केस इस डेमो में पहले से समीक्षा कतार में है।",
+    "Aapka case is demo mein pehle se review queue mein hai."
+  ],
+  "An appeal is available after a denied decision.": [
+    "अस्वीकृत निर्णय के बाद अपील उपलब्ध है।",
+    "Denied decision ke baad appeal available hai."
+  ],
+  "I cannot confirm that from this demo case. You can ask about its status, evidence, refund or speak to a reviewer.": [
+    "इस डेमो केस से यह पुष्टि नहीं कर सकता। स्थिति, प्रमाण, रिफंड पूछें या समीक्षक से बात करें।",
+    "Is demo case se ye confirm nahi kar sakta. Status, evidence, refund ke baare mein poochein ya reviewer se baat karein."
+  ]
+});
