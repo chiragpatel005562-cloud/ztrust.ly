@@ -78,12 +78,23 @@ export function DemoCustomerPanel({selected,onSelect,t}:CustomerPanelProps){
 }
 
 
-/** History is a separate collapsed control, never part of the compact profile popup. */
+/** Preserve case continuity without placing a history card in order browsing. */
 export function CustomerCaseHistory({selected,cases,onResume,t}:{selected?:DemoCustomerId;cases:DemoCaseHistoryRow[];onResume:(id:string)=>void;t:(s:string)=>string}){
  const current=demoCustomer(selected)??demoCustomer(DEFAULT_DEMO_CUSTOMER)!;
  const rows=cases.filter(c=>c.personaId===current.id);
- return <details className="profile-history" hidden={!rows.length}>
-  <summary>{current.name+' · '+t('Customer history')} <span>{rows.length}</span></summary>
-  <ul>{rows.map(c=><li key={c.id}><button type="button" onClick={()=>onResume(c.id)}><strong>{c.item}</strong><span>{t(c.issue)} · {t(c.status)}</span></button></li>)}</ul>
- </details>;
+ const dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null);
+ const titleId=useId();
+ const dismiss=()=>{if(dialog.current?.open)dialog.current.close();trigger.current?.focus();};
+ const resume=(id:string)=>{dismiss();onResume(id);};
+ if(!rows.length)return null;
+ return <div className="profile-cases-control">
+  <button type="button" ref={trigger} className="profile-cases-trigger" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>{t('My cases')}</button>
+  <dialog ref={dialog} className="profile-dialog profile-cases-dialog" aria-labelledby={titleId} onCancel={e=>{e.preventDefault();dismiss();}} onClick={e=>{if(e.target===e.currentTarget)dismiss();}}>
+   <div className="profile-dialog-layout">
+    <header className="profile-dialog-header"><h2 id={titleId}>{current.name+' · '+t('Customer history')}</h2><button type="button" className="profile-close" aria-label={t('Close')} onClick={dismiss}>×</button></header>
+    <ul className="profile-cases-list">{rows.map(c=><li key={c.id}><button type="button" onClick={()=>resume(c.id)}><strong>{c.item}</strong><span>{t(c.issue)} · {t(c.status)}</span></button></li>)}</ul>
+    <footer className="profile-dialog-footer"><button type="button" className="button button-primary" onClick={dismiss}>{t('Got it')}</button><small>{t('Independent concept. Not affiliated with Zomato. Simulated data.')}</small></footer>
+   </div>
+  </dialog>
+ </div>;
 }
