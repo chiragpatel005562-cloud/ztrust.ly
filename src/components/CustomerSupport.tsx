@@ -10,7 +10,7 @@ import { LiveCamera } from './LiveCamera';
 import { DemoCustomerPanel, CustomerCaseHistory } from './DemoCustomerPanel';
 import { QuantityStepper } from './QuantityStepper';
 import { demoCustomer, personaOrderId, DEFAULT_DEMO_CUSTOMER, type DemoCustomerId } from '../engine/demoCustomers';
-import { CakeAddonChecklist } from './CakeAddonChecklist';
+import { CakeAddonChecklist, SealOptions } from './CakeAddonChecklist';
 import { CAKE_ORDER_PHOTOS } from '../engine/cakePhotos';
 import { CAKE_ORDERS, CAKE_ROUTES, cakeRoute, cakeAddonRows, isCakeOrder, selectedCakeAddons, cakeAddonRefund, cakeSeverityLabel, type CakeCaseId, type CakeRouteId, type CakeAddonId } from '../engine/cakeIssue';
 import { SafetyTriageCard, SafetyCamera } from './SafetyTriageCard';
@@ -1090,7 +1090,7 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
     <header className="chat-header">
       <button type="button" className="chat-icon-button" aria-label={t("Back to orders")} onClick={reset}>←</button>
       <div><h1>{t('Support chat')}</h1><p>{t("Case")} {customerCaseRef(flow)}</p></div>
-      <button type="button" className="chat-human-link" disabled={flow.screen==='review'} onClick={()=>dispatch('human')}>{t(flow.screen==='review'?(flow.reviewEvidenceRequested?'Reviewer requested evidence':'Review queued'):'Talk to a person')}</button>
+      {flow.screen==='review'?<span className="chat-review-status" role="status">{t(flow.reviewEvidenceRequested?'Reviewer requested evidence':'Review queued')}</span>:<button type="button" className="chat-human-link" onClick={()=>dispatch('human')}>{t('Talk to a person')}</button>}
     </header>
     <div className="chat-thread" ref={scroll} role="log" aria-label="Support conversation" aria-live="polite">
       <div className="chat-date">{t('Today · Simulated IST')}</div>
@@ -1115,19 +1115,17 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       </div>}
       {ready&&active&&missing&&flow.missingStep==='seal'&&<div className="chat-attachment">
         <strong>{t('Was the tamper-evident seal broken?')}</strong>
-        <Secondary onClick={()=>dispatch('missing_seal','broken')}>{t('Yes, broken')}</Secondary>
-        <Secondary onClick={()=>dispatch('missing_seal','intact')}>{t('No, intact')}</Secondary>
-        <Secondary onClick={()=>dispatch('missing_seal','no_seal')}>{t('No seal')}</Secondary>
+        <SealOptions value="" onChange={v=>dispatch('missing_seal',v)} t={t}/>
       </div>}
       {ready&&active&&missing&&flow.missingStep==='ping'&&<div className="chat-attachment" role="status"><strong>{t('Checking the simulated kitchen record.')}</strong><p>{t('60-second partner ping · accelerated demo')}</p><progress style={{width:'100%'}}/></div>}
       {ready&&!busy&&active&&packaging&&flow.packStep==='camera'&&<LiveCamera t={t} liveAI={live} sampleDescription={packagingSampleDescription(order)} onCapture={e=>dispatch('pack_capture',JSON.stringify(e))} onSimulate={()=>dispatch('pack_simulate')} onSkip={()=>dispatch('pack_skip')}/>}
       {ready&&!busy&&packaging&&((active&&flow.packStep==='details')||(flow.screen==='review'&&flow.reviewEvidenceRequested))&&<div className="chat-attachment">
         <strong>{t('Damage severity')}</strong>
         {active&&flow.packCapture?.source==='simulated'&&<p className="chat-hint">{t('Recorded sample')}: {t(packagingSampleDescription(order))}. {t('Choose the damage you actually want to report. A mismatch requires review.')}</p>}
-        {(['minor','partial','severe'] as const).map(v=><button key={v} className={'choice-card '+(packSeverity===v?'choice-selected':'')} aria-pressed={packSeverity===v} onClick={()=>setPackSeverity(v)}>{t(flow.cakeConcern==='damage'?cakeSeverityLabel(v):severityLabel(v))}</button>)}
+        {(['minor','partial','severe'] as const).map(v=><button key={v} className={'choice-card '+(packSeverity===v?'choice-selected':'')} aria-pressed={packSeverity===v} onClick={()=>setPackSeverity(v)}><span>{t(flow.cakeConcern==='damage'?cakeSeverityLabel(v):severityLabel(v))}</span><span aria-hidden="true" className={'radio '+(packSeverity===v?'radio-selected':'')}/></button>)}
         <QuantityStepper label={t('Affected quantity')} value={missingQty} max={order.qty} onChange={setMissingQty} t={t}/>
         <strong>{t('Seal status')}</strong>
-        {(['intact','broken','no_seal'] as const).map(v=><button key={v} className={'choice-card '+(packSeal===v?'choice-selected':'')} aria-pressed={packSeal===v} onClick={()=>setPackSeal(v)}>{t(v==='intact'?'No, intact':v==='broken'?'Yes, broken':'No seal')}</button>)}
+        <SealOptions value={packSeal} onChange={setPackSeal} t={t}/>
         <Primary disabled={!packSeverity||!packSeal} onClick={()=>dispatch(flow.screen==='review'?'review_pack_details':'pack_details',packSeverity+':'+packSeal+':'+missingQty)}>{t('Confirm damage details')}</Primary>
       </div>}
       {ready&&active&&packaging&&flow.packStep==='verify'&&<div className="chat-attachment" role="status"><strong>{t('Checking the photo and damage details.')}</strong><progress style={{width:'100%'}}/></div>}
@@ -1150,7 +1148,7 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       {ready&&flow.screen==='resolution'&&!flow.confirmed&&<div className="chat-options"><Primary onClick={()=>dispatch('yes')}>{t('Yes')}</Primary><Secondary onClick={()=>dispatch('human')}>{t('No, talk to a person')}</Secondary></div>}
       {ready&&flow.screen==='denied'&&<Primary onClick={()=>dispatch('human')}>{t('Appeal this decision')}</Primary>}
       {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&missing&&flow.cakeConcern==='addons'&&<CakeAddonChecklist orderId={order.order} t={t} selected={flow.cakeAddons} review onSubmit={(ids,seal)=>dispatch('review_cake_addons',JSON.stringify({ids,seal}))}/>}
-      {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&missing&&flow.cakeConcern!=='addons'&&<div className="chat-attachment"><strong>{t('Missing item details for reviewer')}</strong><QuantityStepper label={t('Missing quantity')} value={missingQty} max={order.qty} onChange={setMissingQty} t={t}/><label>{t('Seal status')} <select className="field-select" value={reviewSeal} onChange={e=>setReviewSeal(e.target.value as Seal|'')}><option value="">{t('Select seal status')}</option><option value="intact">{t('No, intact')}</option><option value="broken">{t('Yes, broken')}</option><option value="no_seal">{t('No seal')}</option></select></label><Primary disabled={!reviewSeal} onClick={()=>dispatch('review_missing_details',missingQty+':'+reviewSeal)}>{t('Share with reviewer')}</Primary></div>}
+      {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&missing&&flow.cakeConcern!=='addons'&&<div className="chat-attachment"><strong>{t('Missing item details for reviewer')}</strong><QuantityStepper label={t('Missing quantity')} value={missingQty} max={order.qty} onChange={setMissingQty} t={t}/><strong>{t('Seal status')}</strong><SealOptions value={reviewSeal} onChange={setReviewSeal} t={t}/><Primary disabled={!reviewSeal} onClick={()=>dispatch('review_missing_details',missingQty+':'+reviewSeal)}>{t('Share with reviewer')}</Primary></div>}
       {ready&&flow.screen==='review'&&flow.reviewEvidenceRequested&&!missing&&!packaging&&!wrong&&!safety&&flow.selectedIssue!=='unknown'&&<div className="chat-attachment"><strong>{t('Available sample receipt')}</strong><Bill order={order}/><Primary onClick={()=>dispatch('review_evidence')}>{t('Share with reviewer')}</Primary><Secondary onClick={()=>dispatch('review_skip')}>{t('I have no additional evidence')}</Secondary></div>}
       {ready&&flow.screen==='review'&&!flow.reviewEvidenceRequested&&<div className="chat-options"><Primary disabled={flow.notified} onClick={()=>dispatch('notify')}>{t(flow.notified?'Demo notification saved':'Notify me')}</Primary><Secondary onClick={reset}>{t('Back to orders')}</Secondary></div>}
       {ready&&flow.confirmed&&<>{(['missing_item','damaged_packaging','wrong_item'].includes(flow.selectedIssue)||flow.safetyResult)&&flow.resolvedAt&&Date.now()-flow.resolvedAt<=24*60*60*1000&&<Secondary onClick={()=>dispatch('human')}>{t('Reopen within 24 hours')}</Secondary>}<Secondary onClick={reset}>{t('Back to orders')}</Secondary></>}
@@ -1158,10 +1156,11 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
     <div className="chat-bottom">
       {flow.screen==='review'&&<p className="chat-terminal">{t('Human review queued · Demo only')}</p>}
       {terminal?<p className="chat-terminal">{t(flow.confirmed?'Customer-confirmed resolution':flow.reviewEvidenceRequested?'Awaiting your evidence · Human team':'Human review queued · Demo only')}</p>:<form className="chat-composer" onSubmit={e=>{e.preventDefault();send();}}>
-        <button type="button" onClick={()=>setAttachmentOpen(v=>!v)} disabled={!pending} className="chat-icon-button chat-paperclip" aria-label="Show sample attachment" aria-expanded={attachmentOpen}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5 12 20.5a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4.2 4.2l-9 9a1.5 1.5 0 0 1-2.1-2.1l8-8"/></svg></button>
-        <input aria-label={t("Type your message...")} placeholder={t(ready&&!busy?(flow.screen==='review'?'Add details for the reviewer':'Type your message...'):"Waiting for reply...")} disabled={!ready||busy} value={draft} maxLength={500} onChange={e=>setDraft(e.target.value)}/>
-        <button className="chat-send" type="submit" disabled={!ready||busy||!draft.trim()} aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="m22 2-11 11"/></svg></button>
+        {pending&&<button type="button" onClick={()=>setAttachmentOpen(v=>!v)} className="chat-icon-button chat-paperclip" aria-label={t("Show sample attachment")} aria-expanded={attachmentOpen}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5 12 20.5a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4.2 4.2l-9 9a1.5 1.5 0 0 1-2.1-2.1l8-8"/></svg></button>}
+        <textarea rows={2} className="chat-draft" aria-label={t("Type your message...")} placeholder={t(flow.screen==='review'?'Add details for the reviewer':'Type your message...')} value={draft} maxLength={500} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send();}}}/>
+        <button className="chat-send" type="submit" disabled={!ready||busy||!draft.trim()} aria-label={t("Send message")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="m22 2-11 11"/></svg></button>
       </form>}
+      {!terminal&&(!ready||busy)&&<p className="chat-draft-hint" role="status">{t('You can type now. Send after the reply.')}</p>}
       <small>{t(busy?'Checking with AI…':live?(lastAI==='valid'?'Gemini advisory received · Rules decide':lastAI==='unavailable'?'AI unavailable · Safe fallback':'AI requested · Rules decide'):'Demo replies · Live AI not connected')}</small>
     </div>
   </main>;
