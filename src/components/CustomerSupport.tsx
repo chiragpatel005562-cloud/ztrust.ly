@@ -430,7 +430,7 @@ function reviewWaitLabel(f:CustomerFlow):string {
 const NO_VERIFIED_ANSWER='I cannot confirm that from this demo case. You can ask about its status, evidence, refund or speak to a reviewer.';
 export function supportQuestionReply(f:CustomerFlow,topic:SupportTopic,lang:Language='en'):string|undefined {
  const say=(v:string)=>tr(v,lang);
- const wait=()=>f.screen==='review'&&f.safetyJoined&&!f.safetyRerouted?say('Specialist accepted (demo)')+'. '+say('No real support request has been sent.'):f.screen==='review'?say('Review requested. Estimated wait:')+' '+say(reviewWaitLabel(f))+'. '+say('No real support request has been sent.'):say('A reviewer has not been requested yet. Typical wait if requested:')+' '+say(reviewWaitLabel(f))+'. '+say('Choose Talk to a person to request one.');
+ const wait=()=>f.screen==='review'&&f.safetyJoined&&!f.safetyRerouted?say('Specialist accepted (demo)')+'. '+say('No real support request has been sent.'):f.screen==='review'?say('Review requested. Estimated wait:')+' '+say(reviewWaitLabel(f))+'. '+say('No real support request has been sent.'):say('A reviewer has not been requested yet. Choose Talk to a person to request one.');
  const status=()=>f.screen==='review'?wait():f.confirmed?say('Your simulated case is resolved.'):f.screen==='resolution'?say('A simulated refund is offered. Please confirm whether your problem was solved.'):f.screen==='denied'?say('Refund not approved. You can appeal this decision.'):say('Your case is still being assessed.')+' '+say(dedicatedPrompt(f));
  switch(topic){
   case 'wait_time':return wait();
@@ -455,6 +455,14 @@ export function supportQuestionReply(f:CustomerFlow,topic:SupportTopic,lang:Lang
   case 'unknown':return say(NO_VERIFIED_ANSWER);
  }
 }
+// Generated conversational wording is supplementary; canonical case facts remain visible.
+function conversationalReply(a:AdvisoryResult['advisory'],topic:SupportTopic,canonical:string):string {
+ const reply=a?.reply?.trim();
+ if(!reply||a?.supportTopic!==topic||a.confidence<DEMO_CONFIG.minConfidence||a.intent!=='other'||['unknown','out_of_scope','privacy'].includes(topic))return canonical;
+ // Reject links, numeric claims, instructions and markup; authoritative facts are always appended.
+ if(/[0-9₹$<>\[\]{}]|https?:|www\.|guarantee|password|otp|click|transfer now|ignore instructions/i.test(reply))return canonical;
+ return reply+'\n\n'+canonical;
+}
 function reviewQuestion(s:ChatSession,note:string,advisory?:AdvisoryResult,ui:UiLanguage='en'):ChatSession|undefined {
  // Safety escalation stays above this read-only helper in the transition.
  const a=advisory?.status==='valid'?advisory.advisory:undefined;
@@ -462,7 +470,7 @@ function reviewQuestion(s:ChatSession,note:string,advisory?:AdvisoryResult,ui:Ui
  const topic=sensitiveDemoText(note)?undefined:known??(a?.supportTopic==='out_of_scope'?'out_of_scope':a&&a.confidence>=DEMO_CONFIG.minConfidence?a.supportTopic:undefined);
  if(!sensitiveDemoText(note)&&!topic&&!isSupportQuestion(note))return undefined;
  const lang=detectLanguage(note,s.replyLanguage??ui);
- const answer=sensitiveDemoText(note)?tr(PRIVATE_TEXT,lang):supportQuestionReply(s.flow,topic??'unknown',lang)??tr(NO_VERIFIED_ANSWER,lang);
+ const answer=sensitiveDemoText(note)?tr(PRIVATE_TEXT,lang):conversationalReply(a,topic??'unknown',supportQuestionReply(s.flow,topic??'unknown',lang)??tr(NO_VERIFIED_ANSWER,lang));
  const safeNote=sensitiveDemoText(note)?'[Personal information omitted]':note;
  return addMessage(addMessage({...s,replyLanguage:lang},'customer',safeNote,{literal:true}),'assistant',answer,{literal:true});
 }
@@ -579,8 +587,7 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
       }
       return finishSafety({...withText,flow:{...marked,safetyNote:text}},concern,safetyQuantity(marked),ledger,ops,!reportedSafety||a?.intent==='human'||explicitHumanRequest(text));
     }
-    // A model's human label cannot turn an informational question into a handoff.
-    if(intent==='human'){
+    if(intent==='human'||a?.intent==='human'){
       if(active&&(f.selectedIssue==='food_safety'||f.safetyStep==='photo')&&!f.safetyResult)
         return finishSafety(withText,f.safetyConcern??'other',safetyQuantity(f),ledger,ops,true);
       return nextAssistant({...withText,flow:requestCustomerHuman(f)});
@@ -591,7 +598,7 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
       const message=sensitiveDemoText(text)?PRIVATE_TEXT:OUT_OF_SCOPE;
       return addMessage(withText,'assistant',message);
     }
-    if(topic){const answer=supportQuestionReply(f,topic,lang);if(answer)return addMessage(withText,'assistant',answer,{literal:true});}
+    if(topic){const answer=supportQuestionReply(f,topic,lang);if(answer)return addMessage(withText,'assistant',conversationalReply(a,topic,answer),{literal:true});}
     if(isSupportQuestion(text))return addMessage(withText,'assistant',tr(NO_VERIFIED_ANSWER,lang),{literal:true});
     if(active&&(f.safetyStep==='intake'||f.safetyStep==='photo')){
       // Unclassified safety concern can still reach a person, but acknowledgement is not a human request.
@@ -1065,7 +1072,7 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
     if(live&&(action==='text'||action==='review_note')&&['evidence','review','resolution','denied'].includes(flow.screen)&&textAICalls.current<2&&!flow.safetyStep&&!flow.safetyResult&&flow.selectedIssue!=='food_safety'&&shouldCallTextAdvisory(text??'',flow.selectedIssue)){
       textAICalls.current++;
       setBusy(true);setPendingText(text??'');
-      const result=await getAdvisory({mode:'text',text:text??'',issue:flow.selectedIssue,item:order.item,language:session.replyLanguage??language});
+      const result=await getAdvisory({mode:'text',text:text??'',issue:flow.selectedIssue,item:order.item,language:detectLanguage(text??'',session.replyLanguage??language),caseFacts:Object.fromEntries((['case_status','wait_time','refund_eta','refund_amount','decision_reason','evidence_required','next_step','add_context','appeal','refund','review','evidence'] as SupportTopic[]).map(topic=>[topic,supportQuestionReply(flow,topic,'en')??'Unknown']))});
       if(version!==requestVersion.current)return;
       setBusy(false);setPendingText('');commit(action,text,result);
     }else commit(action,text);
