@@ -1,16 +1,14 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { tr, type UiLanguage } from './engine/language';
 import { AppFooter } from './components/AppFooter';
 import { AppHeader } from './components/AppHeader';
 import { CustomerSupport } from './components/CustomerSupport';
-import { EvaluationPlaceholder } from './components/EvaluationPlaceholder';
 import { ReviewerConsole } from './components/ReviewerConsole';
 
-type AppSection = 'customer' | 'reviewer' | 'evaluation';
+type AppSection = 'customer' | 'reviewer';
 
 function initialSection(): AppSection {
   if (window.location.pathname.startsWith('/reviewer')) return 'reviewer';
-  if (window.location.pathname.startsWith('/eval')) return 'evaluation';
   return 'customer';
 }
 
@@ -19,9 +17,14 @@ export default function App() {
   const changeLanguage=(l:UiLanguage)=>{setLanguage(l);try{sessionStorage.setItem('ztrust.language',l);}catch{}};
   const t=(str:string)=>tr(str,language);
   const [activeSection, setActiveSection] = useState<AppSection>(initialSection);
+  useEffect(() => {
+    const sync=()=>{if(window.location.pathname.startsWith('/eval'))window.history.replaceState({}, '', '/');setActiveSection(initialSection());};
+    sync();window.addEventListener('popstate',sync);
+    return ()=>window.removeEventListener('popstate',sync);
+  },[]);
   const navigate = (section: AppSection) => {
-    const path = section === 'customer' ? '/' : section === 'reviewer' ? '/reviewer' : '/eval';
-    window.history.pushState({}, '', path);
+    const path = section === 'customer' ? '/' : '/reviewer';
+    if(window.location.pathname!==path)window.history.pushState({}, '', path);
     setActiveSection(section);
   };
 
@@ -33,7 +36,7 @@ export default function App() {
             <header className="mobile-header">
               <div className="mobile-brand">
                 <span className="brand-word">Zomato</span>
-                <span className="brand-caption">{t('Resolution & Trust · independent case study')}</span>
+                <span className="brand-caption">{t('Support · Trust & Resolution')}</span>
               </div>
               <div className="mobile-lang" aria-label="Language selector">
                 <button type="button" aria-pressed={language==='en'} onClick={()=>changeLanguage('en')} style={{border:0,background:'transparent',cursor:'pointer',fontWeight:language==='en'?800:400,color:'inherit'}}>EN</button>
@@ -48,7 +51,6 @@ export default function App() {
             <span className="stage-nav-label">{t('Case study views')}</span>
             <button type="button" onClick={() => navigate('customer')} aria-current="page">{t('Customer Support')}</button>
             <button type="button" onClick={() => navigate('reviewer')}>{t('Reviewer Console')}</button>
-            <button type="button" onClick={() => navigate('evaluation')}>{t('Evaluation')}</button>
           </nav>
         </div>
       </div>
@@ -58,7 +60,7 @@ export default function App() {
   return (
     <div className={`app-shell app-shell-${activeSection}`}>
       <AppHeader activeSection={activeSection} onNavigate={navigate} />
-      {activeSection === 'reviewer' ? <ReviewerConsole /> : <EvaluationPlaceholder />}
+      <ReviewerConsole />
       <AppFooter />
     </div>
   );
