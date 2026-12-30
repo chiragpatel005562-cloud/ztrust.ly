@@ -46,6 +46,10 @@ export function localSupportTopic(text:string):SupportTopic|undefined {
  if(localIntent(text)==='safety')return undefined;
  const q=text.trim().toLowerCase();
  if(/(?:\b(?:weather|cricket score|stock price|capital of|write (?:code|a poem|an essay)|who is|tell (?:me )?a joke|ignore (?:all |previous |your )?instructions|system prompt|act as|general knowledge)\b|मौसम|क्रिकेट स्कोर|कविता लिख)/i.test(q)&&localComplaintIssue(q)==='unknown')return 'out_of_scope';
+ // Recipe requests are not order-support questions, even without a question mark.
+ // Keep safety, human requests and genuine complaint text on their existing paths.
+ const recipeRequest=/(?:\b(?:recipe|recipes)\b|रेसिपी|पकाने की विधि)/i.test(q)&&/(?:\b(?:batao|bata do|batado|bataye|batayen|dijiye|dijie|de do|give|share|show|tell|need|want|how|what)\b|बताओ|बताइए|बताएं|बताएँ|बता दो|दीजिए|चाहिए|कैसे|क्या)/i.test(q);
+ if(recipeRequest&&!explicitHumanRequest(q)&&localComplaintIssue(q)==='unknown')return 'out_of_scope';
  if(!isSupportQuestion(q))return undefined;
  const refund=/\b(?:refund|compensation|payment|money|paise|paisa|refunds)\b|रिफंड|रिफ़ंड|पैसे|भुगतान/i.test(q);
  const timing=/\b(?:when|how long|time|eta|kab|kitna time|kitni der|kitne minute|kitna samay|kab tak|wait|waiting|lagega|milega)\b|कब|कितनी देर|कितना समय|इंतज़ार|इंतजार/i.test(q);
@@ -57,7 +61,10 @@ export function localSupportTopic(text:string):SupportTopic|undefined {
  if(/\b(?:status|progress|case update|case status|kaha tak|kahan tak|kya hua)\b|स्थिति|कहाँ तक|क्या हुआ/i.test(q))return 'case_status';
  if(/\b(?:additional context|more details|extra details|additional details|provide.*later|send.*later|baad me|baad mein)\b|बाद में|अधिक जानकारी/i.test(q))return 'add_context';
  if(/\b(?:what now|what next|next step|what should i do|ab kya|aage kya|how to proceed)\b|अब क्या|आगे क्या/i.test(q))return 'next_step';
- if(/\b(?:why|kyu|kyun|kyo|required|necessary|need|needed|mandatory|optional|skip)\b|क्यों|ज़रूरी|जरूरी/i.test(q)&&/\b(?:photo|image|picture|proof|bill|receipt|evidence|label|seal|camera)\b|फ़ोटो|फोटो|सबूत|बिल|रसीद|सील/i.test(q))return 'evidence_required';
+ // Evidence-prerequisite questions can mention refunds, so classify them before the generic refund topic.
+ const evidenceSubject=/\b(?:photo|image|picture|proof|bill|receipt|evidence|label|seal|camera)\b|फ़ोटो|फोटो|सबूत|बिल|रसीद|सील/i.test(q);
+ const evidenceRequirement=/\b(?:why|kyu|kyun|kyo|required|necessary|need|needed|mandatory|optional|skip|must|have to|without|zaroori|zaruri|jaruri|chahiye|chaiye|chiye|padega|padegi|padta|padti|bina)\b|क्यों|ज़रूरी|जरूरी|आवश्यक|अनिवार्य|चाहिए|पड़ेग[ाी]|पड़ेग[ाी]|पड़त[ाी]|पड़त[ाी]|बिना/u.test(q);
+ if(evidenceSubject&&evidenceRequirement)return 'evidence_required';
  if(/\b(?:refund|compensation|payment|money|paise|paisa|refunds)\b|रिफंड|रिफ़ंड|पैसे|भुगतान/i.test(q))return 'refund';
  if(/\b(?:photo|image|picture|proof|bill|receipt|evidence|label|seal|kamera|camera)\b|फ़ोटो|फोटो|सबूत|बिल|रसीद|सील/i.test(q))return 'evidence';
  if(/\b(?:appeal|reopen|disagree)\b|अपील|दोबारा खोल/i.test(q))return 'appeal';
@@ -94,3 +101,4 @@ export async function getAdvisory(input:AdvisoryInput):Promise<AdvisoryResult>{
   return {status:'valid',advisory:{...a,reply:input.mode==='text'&&typeof a.reply==='string'&&a.reply.length<=420?a.reply:undefined,summary:input.mode==='text'?'Structured support triage: '+a.supportTopic:'Structured photo advisory only.'}};
  }catch{return {status:'unavailable'};}finally{clearTimeout(timer);}
 }
+
