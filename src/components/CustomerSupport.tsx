@@ -527,7 +527,9 @@ export function chatTransition(s: ChatSession, action: ChatAction, input = '', a
     const next=withEvent({...f,safetyCapture:capture,evidenceAdded:f.evidenceAdded||capture.source!=='skipped'},'safety_evidence','Optional safety evidence: '+capture.source);
     const reply=addMessage({...s,flow:next},'customer',capture.source==='skipped'?"I can't provide a photo.":capture.source==='live'?'I have shared a camera photo.':'Synthetic camera scenario selected.',capture.source==='live'?{kind:'safety_photo',evidenceImage:capture.image}:{});
     if(f.screen==='review')return addMessage(reply,'assistant','Your update is saved for the reviewer. Your case stays with the human team.');
-    return finishSafety(reply,f.safetyConcern??'other',safetyQuantity(f),ledger,ops);
+    const connectNow=action==='safety_skip'&&input==='connect';
+    const routed=connectNow?addMessage({...reply,flow:withEvent(reply.flow,'human_requested','Customer requested a person without photo')},'customer','Talk to a person'):reply;
+    return finishSafety(routed,f.safetyConcern??'other',safetyQuantity(f),ledger,ops,connectNow);
   }
   if(action==='safety_advisory'&&f.screen==='review'&&f.safetyResult?.concern==='other'&&!f.safetyRerouted){
     const a=advisory?.status==='valid'?advisory.advisory:undefined;
@@ -1052,7 +1054,7 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
   };
   const dispatch=async(action:ChatAction,text?:string)=>{
     setAttachmentOpen(true);
-    const urgent=action==='human'||(action==='text'&&(['human','safety'].includes(localIntent(text??''))||!!classifySafetyText(text??'')));
+    const urgent=action==='human'||(action==='safety_skip'&&text==='connect')||(action==='text'&&(['human','safety'].includes(localIntent(text??''))||!!classifySafetyText(text??'')));
     if(busy&&!urgent)return;
     const version=++requestVersion.current;
     if(urgent){setBusy(false);setPendingText('');commit(action,text);return;}
@@ -1130,7 +1132,7 @@ function CustomerSupportView({language}:{language:UiLanguage}) {
       {busy&&pendingText&&<div className="chat-row chat-customer"><div className="chat-bubble"><div className="chat-text">{pendingText}</div></div></div>}{busy&&<ChatTyping/>}
       {!ready && session.messages[shown]?.role==='assistant'&&(streamedWords>0?<ChatStreaming text={partialChatText(view,language)} reviewer={session.messages[shown]?.kind==='reviewer'}/>:<ChatTyping/>)}
       {ready&&active&&flow.safetyStep==='intake'&&<SafetyTriageCard t={t} qty={order.qty} liveAI={false} onChoose={(concern,qty)=>dispatch('safety_choose',JSON.stringify({concern,qty}))} onOther={(note,qty,explicit,consent)=>dispatch('safety_other',JSON.stringify({note,qty,explicit,consent}))}/>}
-      {ready&&active&&flow.safetyStep==='photo'&&<SafetyCamera t={t} onCapture={e=>dispatch('safety_capture',JSON.stringify(e))} onSimulate={()=>dispatch('safety_simulate')} onSkip={()=>dispatch('safety_skip')}/>}
+      {ready&&active&&flow.safetyStep==='photo'&&<><SafetyCamera t={t} onCapture={e=>dispatch('safety_capture',JSON.stringify(e))} onSimulate={()=>dispatch('safety_simulate')} onSkip={()=>dispatch('safety_skip','connect')}/><Secondary onClick={()=>dispatch('safety_skip')}>{t('Continue without photo')}</Secondary></>}
       {ready&&flow.screen==='review'&&flow.safetyResult&&<div className="chat-attachment">
         {flow.safetyResult.tier==='P0'&&!flow.safetyRerouted&&<><strong>{t(flow.safetyJoined?'Specialist accepted (demo)':'Priority specialist connection requested')}</strong><Secondary disabled={!!flow.safetyCallback} onClick={()=>dispatch('safety_callback')}>{t(flow.safetyCallback?'Callback preference saved':'Request callback (demo)')}</Secondary></>}
         {!flow.safetyRerouted&&<Secondary onClick={()=>setSafetyCameraOpen(x=>!x)}>{t(safetyCameraOpen?'Hide camera':'Add optional photo')}</Secondary>}
