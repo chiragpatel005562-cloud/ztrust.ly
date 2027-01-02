@@ -161,7 +161,7 @@ Object.assign(copy,{
 'Optional safety photo':['सुरक्षा समस्या की वैकल्पिक फ़ोटो','Optional safety photo'],
 'If safe to do so, frame the food or packaging. A photo is optional.':['यदि सुरक्षित हो तो खाने या पैकेजिंग की फ़ोटो लें। फ़ोटो ज़रूरी नहीं है।','Agar safe ho to food ya packaging ki photo lein. Photo optional hai.'],
 'Captured safety photo':['सुरक्षा समस्या की फ़ोटो'],
-'Skip & connect now':['फ़ोटो छोड़कर आगे बढ़ें','Photo skip karke aage badhein'],
+'Skip & connect now':['फ़ोटो के बिना किसी व्यक्ति से बात करें','Photo ke bina kisi person se baat karein'],
 'You may share a photo if it is safe and available. You can skip without losing access to review.':['अगर सुरक्षित और उपलब्ध हो तो फ़ोटो साझा करें। बिना फ़ोटो के भी समीक्षा मिलेगी।','Photo safe aur available ho to share karein. Skip karne par bhi review milega.'],
 'Critical safety concern reported. Priority specialist review requested. No photo or AI check required.':['गंभीर सुरक्षा समस्या दर्ज हुई। प्राथमिकता विशेषज्ञ समीक्षा का अनुरोध किया गया। फ़ोटो या AI जांच ज़रूरी नहीं है।','Critical safety concern report hua. Priority specialist review requested; photo ya AI check zaroori nahi.'],
 'Broken seal reported. Priority review and transit audit flag proposed.':['टूटी सील की सूचना दर्ज हुई। प्राथमिकता समीक्षा और परिवहन जांच का प्रस्ताव है।','Broken seal report hui. Priority review aur transit audit flag proposed hai.'],
